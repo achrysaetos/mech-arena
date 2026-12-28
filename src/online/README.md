@@ -6,9 +6,10 @@ Two people on two computers can fight a duel against each other. This folder bri
 
 There are two ways to meet. Both give the rest of the game the same thing: a room that shows everybody a few fields of everybody else.
 
-**By link, in any browser.** One person asks for a link and sends it. The link ends in `#room=` and sixteen random letters, and whoever opens it is in the same room. [Trystero](https://trystero.dev) introduces the two browsers to each other over public [Nostr](https://nostr.com) relays, which others run and which cost nothing. The code encrypts what the relays pass on, so they can't read it. From then on the browsers talk directly over WebRTC. Until somebody asks for a link or opens one, the page connects to nobody.
+**By link, in a browser.** One person asks for a link and sends it. The link ends in `#room=` and sixteen random letters, and whoever opens it is in the same room. [Trystero](https://trystero.dev) introduces the two browsers to each other over public [Nostr](https://nostr.com) relays, which others run and which cost nothing. The code encrypts what the relays pass on, so they can't read it. From then on the browsers talk directly over WebRTC. Until somebody asks for a link or opens one, the page connects to nobody.
 
-- **They see each other's IP address.** Every direct connection works that way. The game says so before it connects.
+- **They see each other's IP address.** Every direct connection works that way. The game says so before it goes into a room. Only a tab that loads the page of its own room again goes back in without a question.
+- **Others see an IP address too**, as with every page that you open: eight of the relays, and the servers of Google and Cloudflare that tell a browser its own public address (STUN). They learn neither the names nor what happens in the fight.
 - **Some networks refuse.** Between some pairs of networks, such as strict company networks, a direct connection is impossible. Published estimates lie between 10% and 25% of all pairs. The game then says so. Only a server in between would help, and that needs an account with somebody.
 - **A page that you open from a file** can use this way too. Its links lead to the public page, because a friend can't open your file.
 
@@ -36,8 +37,10 @@ The rules must never read a clock, `Math.random()` or anything on the screen. Ot
 | One opens the menu or switches to another tab | The fight goes on |
 | One leaves the fight or closes the page | The other one wins |
 | One is silent for 20 seconds | The other one wins. The one who was away reads that when they come back |
-| The own connection is gone for 20 seconds | No result |
-| The two pages have different versions | Neither can ask the other for a fight. Both have to load the page again |
+| One goes on talking, but does not say what their mech does for 25 seconds | The other one wins |
+| The own connection is gone for 20 seconds, or this computer went over to another network and heard nothing after that | No result on this side |
+| Only the line between the two breaks, and nobody's network has changed | Both win, because neither can know. This is rare |
+| The two pages have different versions | Neither can ask the other for a fight. Both have to load the page again. A page from a downloaded file stays old, so its owner has to open the link instead |
 
 A win counts in the record like any other, and it can win a gun.
 

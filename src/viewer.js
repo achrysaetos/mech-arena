@@ -172,7 +172,8 @@ async function boot(){
       auto(false);transition=null;clearTimeout(fullTimer)
       stage.switchOn(true,setup)
     }else{focus('main',true);render();dirty=false}
-    document.activeElement?.blur()
+    // The garage may have asked for a name.
+    if(!document.activeElement?.closest('dialog'))document.activeElement?.blur()
   }
   let resume=false
   function help(){

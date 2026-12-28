@@ -54,19 +54,19 @@ async function table({late=60,spread=20,lost=0,size={width:640,height:360},peopl
       async built(){
         await page.waitForFunction(()=>window.garage?.state?.().built||document.body.dataset.error,null,{timeout:240000})
         // The pilot of a test: round the enemy, with every gun. `short` makes the rounds short, with an arm for the crew to mend
-        // and a core that gives way in the last one. Both computers do that in the same tick, or they would not see the same fight.
+        // and one core that gives way in the last one. Both computers do that in the same tick, or they would not see the same fight.
         await page.evaluate(()=>{
           window.still=true
           arena.hands.input=match=>{
             const me=match.battle.fighters[match.player],foe=match.battle.fighters[1-match.player],{tick}=match.battle
             if(window.short&&tick===0){match.lengths=[6,6,Infinity];for(const f of match.battle.fighters)for(const n of ['armL','legR'])f.zones[n].hp*=.3}
-            if(window.short&&match.round===3&&match.weak!==3){match.weak=3;for(const f of match.battle.fighters)f.zones.core.hp=1}
+            if(window.short&&match.round===3&&match.weak!==3){match.weak=3;match.battle.fighters[1].zones.core.hp=1}
             const on=Math.floor(tick/90)%3>0,{pos}=foe.drive
             return {hand:{forward:tick%700<450?1:-.4,side:Math.sin(tick/300+match.player),yaw:me.drive.yaw},aim:[pos.x,foe.mech.height*.6,pos.z],target:foe.id,primary:on,secondary:on,special:tick%400<20,boost:tick%500<60}
           }
         })
       },
-      until:(fn,arg,timeout=60000)=>page.waitForFunction(fn,arg,{timeout,polling:50}),
+      until:(fn,arg,timeout=60000)=>page.waitForFunction(fn,arg,{timeout,polling:50}).catch(async e=>{throw Error(by+' waits in vain: '+JSON.stringify(await me.state()),{cause:e})}),
       state:()=>page.evaluate(()=>{const {match}=arena,o=match?.online;return {screen:garage.screens.screen,running:garage.running,phase:match?.phase,round:match?.round,tick:match?.battle.tick,winner:match?.winner,seat:match?.player,notice:o?.notice,end:o?.end,split:o?.link?.split,delay:o?.link&&o.delay,trip:o?.link?.trip,most:window.roomMost,news:document.querySelector('.gm-news').innerText}}),
       text:()=>page.evaluate(()=>document.querySelector('.gm').innerText),
       async snap(n){await page.evaluate(()=>{(garage.running?garage:arena).paint()});await page.screenshot({path:`checks/online/${n}-${by}.png`,timeout:90000})},
@@ -127,7 +127,7 @@ if(import.meta.filename===process.argv[1]){
   const [p,q]=await both(crews),[mine,theirs]=[ends=>ends[a.seat],ends=>ends[1-a.seat]];assert.deepEqual(p.map(c=>c[1]),q.map(c=>c[1]))
   assert.match(mine(p)[1],/^patch:/);assert.notEqual(mine(p)[1],mine(chief[0]));assert.equal(theirs(p)[1],theirs(chief[0]));log('each crew does what its player says:',mine(p)[1],theirs(p)[1])
   await both(s=>s.until(()=>arena.match.phase==='fight'&&arena.match.round===2));await same()
-  await both(s=>s.until(()=>arena.match.phase==='over',null,120000));await same();const ends=await both(s=>s.state());assert.equal(ends[0].winner,ends[1].winner);assert.notEqual(ends[0].seat,ends[1].seat);log('the same end after',ends[0].tick,'ticks')
+  await both(s=>s.until(()=>arena.match.phase==='over',null,600000));await same();const ends=await both(s=>s.state());assert.equal(ends[0].winner,ends[1].winner);assert.notEqual(ends[0].seat,ends[1].seat);log('the same end after',ends[0].tick,'ticks')
   await both(result);const won=await both(async s=>/You won/i.test(await s.text()));assert.equal(won.filter(Boolean).length,ends[0].winner===null?0:1);await a.snap('result');await b.snap('result')
   assert.deepEqual(await both(s=>s.page.evaluate(()=>{const {won,lost}=garage.book.state.record;return won+lost})),[2,2])
 

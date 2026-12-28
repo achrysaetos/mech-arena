@@ -7,6 +7,7 @@ const GAME='mech-arena',RELAYS=8        // what the relays know the game by, and
 const LANE=77                           // the number of the channel, which both sides open by themselves
 const BEAT=250,LONGEST=8192,FULL=65536  // milliseconds between messages while nothing new happens, characters in one, and bytes that may wait to be sent
 const SILENT=3000,PATIENT=8000          // milliseconds without a word until this side checks its own connection, and until a relay must have answered
+const NAP=3000,WAKE=1500,STALE=90000    // milliseconds without a beat that mean a sleep, in which others must speak after it, and for which a refusal counts
 const LETTERS='abcdefghijkmnpqrstuvwxyz23456789'
 
 export const newCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>LETTERS[b%32]).join('')
@@ -19,7 +20,7 @@ const answers=home=>navigator.onLine===false?Promise.resolve(false):fetch(home,{
 // `name` is what the others see, and `home` the address of the site. The tests bring their own of the rest.
 export function direct({code,name,home,join=joinRoom,sockets=getRelaySockets,reach=answers}){
   const others=new Map(),names=new Map(),heard=new Set(),start=performance.now()
-  let me=null,own={},number=0,left=false,list=[],online=true,blocked=false,lost=-Infinity,asking=false
+  let me=null,own={},number=0,left=false,list=[],online=true,blocked=-Infinity,lost=-Infinity,asking=false,moved=0,met=false,last=Date.now()
   const entry=(peer,presence,sameTab=false)=>Object.freeze({peer,by:peer,isMe:sameTab,sameTab,kind:'viewer',guest:false,presence:Object.freeze(presence)})
   const renew=()=>{list=Object.freeze([...me?[entry(me,own,true)]:[],...[...others.values()].flatMap(o=>o.entry??[])]);for(const fn of heard)fn()}
   const link=join({appId:GAME,password:code,identity:'none',relayConfig:{redundancy:RELAYS,warnOnRelayFailure:false}},code)
@@ -42,7 +43,7 @@ export function direct({code,name,home,join=joinRoom,sockets=getRelaySockets,rea
   }
   link.onPeerJoin(({peerId:peer})=>{
     const line=link.getPeers()[peer]?.connection;if(!line)return
-    others.get(peer)?.lane.close();blocked=false
+    others.get(peer)?.lane.close();blocked=-Infinity
     const lane=line.createDataChannel('game',{negotiated:true,id:LANE,ordered:false,maxRetransmits:0}),one={lane,number:-1,at:performance.now(),entry:null,text:''}
     others.set(peer,one);lane.onopen=()=>tell([one]);lane.onmessage=e=>hear(peer,e.data)
   })
@@ -51,7 +52,9 @@ export function direct({code,name,home,join=joinRoom,sockets=getRelaySockets,rea
   // The others would find out by themselves, but only after some ten seconds.
   globalThis.addEventListener?.('pagehide',bye)
   function bye(){left=true;tell()}
-  link.onError(e=>{if(e.code==='peer-connect-failed'&&!others.size){blocked=true;renew()}})
+  // The browser may keep the page and bring it back with its Back button, but its connections are gone.
+  globalThis.addEventListener?.('pageshow',e=>{if(e.persisted)location.reload()})
+  link.onError(e=>{if(e.code==='peer-connect-failed'&&!others.size){blocked=performance.now();renew()}})
 
   // When somebody falls silent, it matters whose connection has gone.
   async function check(){
@@ -61,14 +64,27 @@ export function direct({code,name,home,join=joinRoom,sockets=getRelaySockets,rea
     const was=online;online=await reach(home)
     asking=false;if(online!==was)renew()
   }
-  const beats=[setInterval(()=>tell(),BEAT),setInterval(check,1000)]
+  function beat(){
+    const now=Date.now(),some=Object.values(sockets()).some(s=>s.readyState===1)
+    if(now-last>NAP)setTimeout(rouse,WAKE)
+    // All relays are gone at once: this computer has gone over to another network.
+    if(met&&!some)moved++
+    last=now;met=some;tell()
+  }
+  globalThis.addEventListener?.('offline',()=>moved++)
+  // This computer has slept. A connection that has died in the meantime goes at once, so that Trystero makes a new one.
+  // By itself it would take ten seconds more to see that.
+  function rouse(){
+    for(const [peer,o] of others)if(performance.now()-o.at>WAKE){const line=link.getPeers()[peer]?.connection;line?.close();line?.onconnectionstatechange?.()}
+  }
+  const beats=[setInterval(beat,BEAT),setInterval(check,1000)]
   const room=Object.freeze({
     async presence(patch){
       const next={...own,...patch}
       for(const k in next)if(next[k]===null)delete next[k]
       own=JSON.parse(JSON.stringify(next));renew();tell()
     },
-    peers:()=>list,connected:()=>online,
+    peers:()=>list,connected:()=>online,moved:()=>moved,
     onPeers(fn){heard.add(fn);return ()=>heard.delete(fn)}
   })
   const user=Object.freeze({profiles:async ids=>Object.fromEntries(ids.map(id=>[id,{name:names.get(id)??''}]))})
@@ -76,7 +92,7 @@ export function direct({code,name,home,join=joinRoom,sockets=getRelaySockets,rea
   return {
     use:what=>what==='room'?ready:Promise.resolve(what==='user'?user:null),
     // Why nobody comes: 'blocked' if a connection to somebody has failed, 'deaf' if no relay answers. Otherwise null.
-    get trouble(){return blocked&&!others.size?'blocked':performance.now()-start>PATIENT&&!Object.values(sockets()).some(s=>s.readyState===1)?'deaf':null},
+    get trouble(){return performance.now()-blocked<STALE&&!others.size?'blocked':performance.now()-start>PATIENT&&!Object.values(sockets()).some(s=>s.readyState===1)?'deaf':null},
     close(){bye();beats.forEach(clearInterval);link.leave()}
   }
 }

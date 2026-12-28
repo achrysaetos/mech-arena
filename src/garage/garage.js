@@ -30,10 +30,12 @@ const SOUND={rival:'rivals',crane:'guns'}
 const pause=ms=>new Promise(ok=>setTimeout(ok,ms))
 // Marks a person in the list of those that you can fight, where a rival goes by its id.
 const AT='@',ANYONE='anyone',GREET=20,TOLD=12
+// What the browser keeps for this page. A browser that blocks all of it throws an error at the question.
+const shelf=name=>{try{return globalThis[name]}catch{return null}}
 
 export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,arena}){
   const steady=watch({r,pipeline,canvas,software,key:false}),thin=thinner(),pulse={phase:'garage',battle:{time:0}}
-  const mechs=lineUp(all),known={mechs,guns:stock(mechs),rivals:RIVALS},book=garageBook(globalThis.localStorage,known)
+  const mechs=lineUp(all),known={mechs,guns:stock(mechs),rivals:RIVALS},book=garageBook(shelf('localStorage'),known)
   const root=new T.Group();root.name='garage';root.visible=false;scene.add(root)
   const lens=new T.PerspectiveCamera(50,1,.12,220),{classList}=document.body
   const calm=matchMedia('(prefers-reduced-motion:reduce)').matches
@@ -42,7 +44,7 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
   const keys=new Set()
   // Whoever else has this page open. `guest` is the one that you want to fight, or null, and `hoping` says that you wait for
   // somebody to come. Until then you can walk out against a computer pilot as always.
-  const way=door({storage:globalThis.localStorage}),friends=lobby({use:way?.use,known,changed:meet,begin})
+  const way=door({storage:shelf('localStorage'),session:shelf('sessionStorage')}),friends=lobby({use:way?.use,known,changed:meet,begin})
   let guest=null,hoping=false,wished=false
   let place=null,hooks=null,crew=[],building=null,built=false,running=false,paused=false,request=0,last=0,clock=0,shake=0
 
@@ -150,7 +152,7 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
     friend(){
       if(!way.open){invite();return}
       if(!ready()){wished=true;return}
-      tell('ui',{kind:'pick'});guest??=friends.people[0]?.peer??null;hoping=!guest&&friends.state!=='off';fit(me.near??index());screens.open('rival')
+      tell('ui',{kind:'pick'});guest??=friends.people[0]?.peer??null;hoping=!guest&&friends.state!=='off';fit(phase==='walk'?me.near??index():index());screens.open('rival')
     },
     fit(step){tell('ui',{kind:'move'});friends.withdraw();fit(step?(index()+step+mechs.length)%mechs.length:me.near??index())},
     // A place on the mech, or one of the other two things that you choose: the gun of the crane and the rival.
@@ -160,7 +162,8 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
       friends.withdraw()
       if(what==='crane'){book.ask(id);hang()}
       else if(what==='rival'){
-        hoping=id===AT+ANYONE;if(hoping&&!way.open){invite();return}
+        if(id===AT+ANYONE&&!way.open){invite();return}
+        hoping=id===AT+ANYONE
         if(!hoping){guest=id.startsWith(AT)?id.slice(1):null;if(!guest)book.change({rival:wish=id})}
         for(const i of new Set([old,foe(),index()]))mood(i);if(foe()!==old){enter('fit',1.5);stand=foe()<0?index():foe()}}
       else{book.wear(what,id);wear(index());view(open)}
@@ -287,8 +290,8 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
     Object.assign(news,{text:done?'Copied. Now send it to your friend.':link,till:performance.now()+(done?3:30)*1000});notice()
   }
   // What stands there while nobody else does.
-  const TROUBLE={blocked:'Somebody tried to come, but your two networks do not let you connect. Try another one, such as a phone hotspot.',deaf:'This network does not let you meet others. Trying again.'}
-  const alone=()=>way.trouble?{text:TROUBLE[way.trouble]}:way.link?{text:'Nobody else is here yet.',label:'Copy the link for a friend',run:copy}
+  const TROUBLE={blocked:'Somebody tried to come, but your two computers could not connect. Try another network, such as a phone hotspot.',deaf:'This network does not let you meet others. Trying again.'}
+  const alone=()=>way.link?{text:TROUBLE[way.trouble]??'Nobody else is here yet.',label:'Copy the link for a friend',run:copy}
     :{text:'Nobody else is here yet. Invite a friend with the Share button of this page.'}
   // The one that you want to fight, if that person is still here.
   const person=()=>friends.people.find(p=>p.peer===guest)??null
@@ -299,7 +302,7 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
   function crowd(){
     if(friends.state==='off')return {}
     const people=friends.people.map(p=>({id:AT+p.peer,name:p.name,short:p.short,mech:p.mech,beside:p.old?'old version':p.waits?'waits for you':p.busy?'in a fight':mechs.find(m=>m.id===p.mech).name,
-      text:p.old?'Has another version of the game open. Both of you have to load the page again.':'Fights you live, from another computer. You will see in the arena what this mech carries.'}))
+      text:p.old?'Has another version of the game open. Both of you have to load the page again. A page from a downloaded file stays old: open the link instead.':'Fights you live, from another computer. You will see in the arena what this mech carries.'}))
     if(!people.length)people.push({id:AT+ANYONE,name:'A friend',short:'your friend',mech:null,beside:friends.state==='on'?'not here yet':'',
       text:(way.link===null&&way.open?'Nobody else has the game open. Invite a friend by email, with the Share button of this page. They need a Claude account.':'Send a friend the link. They need no account, only a browser.')+' As soon as they open the game, their name appears here.'})
     return {people,guest:guest&&AT+guest}
@@ -346,6 +349,8 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
       :hoping&&running&&phase==='fit'?alone():null
     screens.note(line)
     if(line)shout(line.text)
+    // The line about an empty hangar goes when somebody comes, and the tab says who.
+    else if(titled!==null&&phase==='fit'&&person()&&!friends.duel)shout(person().short+' is here.')
     // Whether the way to others is blocked changes without a word.
     const next=Math.min(till,line&&hoping?time+2000:Infinity)
     if(next<Infinity)soon=setTimeout(notice,next-time+20)
@@ -600,7 +605,9 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
     if(!building){
       phase='title';blend=1;screens.show('title')
       building=build()
-      if(way?.invited)way.name?come(way.name):invite()
+      // Whoever only loads the page again goes straight back in. Everybody else is told first what a connection means.
+      if(way?.invited)way.back&&way.name?come(way.name):invite()
+      else if(!way&&codeIn(location.hash)){Object.assign(news,{text:'Somebody sent you a link to fight you, but this browser does not allow direct connections. Try another one.',till:performance.now()+60000});notice()}
       return
     }
     dress(true);place.door(0);for(const c of crew)c.life.home()

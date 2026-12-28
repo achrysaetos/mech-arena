@@ -43,10 +43,11 @@ async function visit(name,href,options={}){
 }
 const ask='dialog.gm-ask',both=(list,fn)=>Promise.all(list.map(fn))
 const a=await visit('cal',home+'?verify');await a.built()
-// Nobody hears of this page before it asks for a link, and a name is needed.
-assert.equal(asked.size,0);await a.page.evaluate(()=>garage.act.friend());await a.page.waitForSelector(ask);await a.snap('ask')
+// Nobody hears of this page before it asks for a link, and a name is needed. A click leaves the mark in the field for it.
+const friend=()=>a.page.click('.gm-title .way:has-text("Fight a friend")')
+assert.equal(asked.size,0);await friend();await a.page.waitForSelector(ask);await a.snap('ask')
 await a.page.keyboard.press('Enter');assert.ok(await a.page.isVisible(ask),'goes on without a name');await a.page.keyboard.press('Escape');await a.page.waitForSelector(ask,{state:'detached'})
-await a.page.evaluate(()=>garage.act.friend());await a.page.keyboard.type('Cal nhg?1m');assert.equal(await a.page.inputValue(ask+' input'),'Cal nhg?1m');await a.page.fill(ask+' input','Cal');await a.page.keyboard.press('Enter')
+await friend();await a.page.keyboard.type('Cal nhg?1m');assert.equal(await a.page.inputValue(ask+' input'),'Cal nhg?1m');await a.page.fill(ask+' input','Cal');await a.page.keyboard.press('Enter')
 await a.until(()=>garage.screens.screen==='fit');await a.news('Nobody else is here yet');await a.snap('alone')
 assert.ok(!await a.page.evaluate(()=>[...document.querySelectorAll('.gm .go')].find(b=>/walk out/i.test(b.ariaLabel)).disabled),'there is no way out while nobody is here')
 await a.page.keyboard.press('f');await a.news('Copied');const link=await a.page.evaluate(()=>navigator.clipboard.readText());log(link)
@@ -54,7 +55,7 @@ assert.match(link,/^http:\/\/localhost:\d+\/#room=[a-z2-9]{16}$/);assert.ok((awa
 
 // The friend opens it, gives a name while the page still loads, and stands in the hangar as soon as it is there.
 const b=await visit('sam',link.replace('#','?verify#'));await b.page.waitForSelector(ask);await b.page.screenshot({path:'checks/online/link-invited-sam.png',timeout:90000})
-assert.match(await b.page.innerText(ask),/A friend waits/i);await b.page.fill(ask+' input','Sam');await b.page.click(ask+' .go')
+assert.match(await b.page.innerText(ask),/A friend waits/i);await b.page.keyboard.type('Sam');await b.page.keyboard.press('Enter');await b.page.waitForSelector(ask,{state:'detached'})
 await b.built();await b.until(()=>garage.screens.screen==='fit')
 const against=(s,name)=>s.until(name=>document.querySelector('.gm .foes [aria-pressed=true]')?.innerText.toUpperCase().includes(name),name,60000)
 await against(a,'SAM');await against(b,'CAL');log('they see each other');await b.snap('meet')
