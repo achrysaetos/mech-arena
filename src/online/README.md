@@ -15,7 +15,8 @@ Both computers run the whole fight from the same seed, and send each other only 
 1. **Same numbers.** Browsers may differ in the last digits of `Math.sin()` and the like, and two fights would drift apart. [exact.js](../exact.js) puts its own versions in place before anything else runs.
 2. **Same ticks.** What a hand does takes effect a few beats later on both computers. A beat is four ticks, a thirtieth of a second. A computer that lacks the next beat of the other stands still until it comes. The delay follows the line: it grows when beats come too late and shrinks when they come early.
 3. **Lost messages do no harm.** Each message repeats all beats that the other side has not confirmed.
-4. **Check.** Every 120 ticks both compare a hash of the fight. If it differs, the fight ends and does not count.
+4. **Background.** A browser lets a hidden tab speak only once a second. The hands rest there, so such a page sends its beats two seconds ahead.
+5. **Check.** Every 120 ticks both compare a hash of the fight. If it differs, the fight ends and does not count.
 
 The rules must never read a clock, `Math.random()` or anything on the screen. Otherwise the two fights differ, and `tools/online-test.mjs` fails.
 

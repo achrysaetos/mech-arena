@@ -167,6 +167,7 @@ export function createArena({scene,r,canvas,pipeline,software,mechs,select,over}
   // Hears the other computer. False once there is no fight any more.
   function attend(line,dt){
     if(dt&&match.online&&!line.link.here)line.enter()
+    line.link?.sleep(document.hidden)
     line.wait(dt)
     if(line.awaited&&scenes.name==='entrance')scenes.skip()
     if(!line.end||line.settled)return true

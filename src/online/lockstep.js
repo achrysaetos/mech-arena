@@ -19,6 +19,7 @@ const DELAY={least:2,first:5,most:15}   // beats from the hand to the fight
 const SPARE=[1,3]                       // beats that they should come early. Fewer, and the delay grows. More, and it shrinks
 const WINDOW=24,SETTLE=1.2,CALM=4       // beats that `s` looks back, and seconds until the delay may grow and shrink again
 const BEATS=900                         // more than anybody can have on the way. Whoever sends more is not playing
+const NAP=60                            // beats that a page in the background says at once, because it may only speak once a second
 const HEART=.1,ASLEEP=1                 // seconds between messages while nothing happens, and once the result stands
 const PULL=.01,PULLED=.08,EVEN=2        // how a computer that is ahead waits for the other: share of its speed for each tick, at most, and ticks that are fine
 export const CHECK=120                  // ticks from one comparison of the two fights to the next
@@ -45,7 +46,7 @@ export class Lockstep{
   // `send` takes a message. `now` is a clock in milliseconds.
   constructor({id,match,send,now=()=>performance.now()}){
     Object.assign(this,{id,match,send,now,seat:match.player,mine:[],theirs:[],known:0,delay:DELAY.first,changed:0,clock:0,sent:-1,number:0,heard:-1,quiet:0,
-      ahead:0,behind:0,early:[],checks:new Map(),claims:new Map(),split:null,here:false,there:false,left:false,gone:false,struck:false,counted:false,echo:null,trip:null,order:undefined})
+      ahead:0,behind:0,early:[],checks:new Map(),claims:new Map(),split:null,here:false,there:false,away:false,left:false,gone:false,struck:false,counted:false,echo:null,trip:null,order:undefined})
     while(this.mine.length<this.delay)this.mine.push(pack({}))
     match.carry=order=>{this.order=order}
   }
@@ -67,6 +68,8 @@ export class Lockstep{
 
   // This side has built everything and seen the entrance. The first tick comes when both have.
   enter(){this.here=true;this.tell()}
+  // The page goes to the background, or comes back. Its hands rest there, so it can say far ahead what they do.
+  sleep(on){this.away=on}
   // Time goes by, whether the fight goes on or not.
   wait(dt){
     this.clock+=dt;this.quiet+=dt
@@ -81,10 +84,11 @@ export class Lockstep{
       this.early.push(this.theirs.length-1-beat)
       if(this.early.length>WINDOW)this.early.shift()
       if(tick%CHECK===0)this.check(tick)
-      if(this.mine.length<=beat+this.delay){
-        const bytes=pack(input??{},foe,this.order,jobs(seat))
+      const far=beat+(this.away?NAP:this.delay)
+      if(this.mine.length<=far){
+        const bytes=pack(this.away?{}:input??{},foe,this.order,jobs(seat))
         this.order=undefined
-        while(this.mine.length<=beat+this.delay)this.mine.push(bytes)
+        while(this.mine.length<=far)this.mine.push(bytes)
         this.tell()
       }
     }
@@ -121,6 +125,7 @@ export class Lockstep{
     if(Array.isArray(m.h))for(const c of m.h)if(Array.isArray(c)&&count(c[0])){this.claims.set(c[0],c[1]);this.compare(c[0])}
   }
   adjust(early){
+    if(this.away)return
     const since=this.clock-this.changed
     const step=early<SPARE[0]&&since>SETTLE?early<0?2:1:early>=SPARE[1]&&since>CALM?-1:0,next=max(DELAY.least,min(DELAY.most,this.delay+step))
     if(step)this.changed=this.clock

@@ -38,7 +38,7 @@ class Person{
     return rest.aim?{...rest,target:null,hand:{forward,side,yaw:pilot.f.drive.yaw}}:{}
   }
 }
-// `net`: {late, spread, lost, cut:[from,to]} in seconds. The room hands on the newest state thirty times a second.
+// `net`: {late, spread, lost, cut:[from,to], away:[from,to]} in seconds. The second one is `away` in another tab, where a page speaks once a second. The room hands on the newest state thirty times a second.
 function play({a,b,seed:s,net,most=400,until=()=>false,rate=[60,47]}){
   let clock=0
   const entries=[seat(RIVALS[a]),seat(RIVALS[b])],way=[[],[]],due=[0,0],waiting=[null,null]
@@ -50,10 +50,11 @@ function play({a,b,seed:s,net,most=400,until=()=>false,rate=[60,47]}){
   while(clock<most&&!sides.every(({link,match})=>link.over&&match.clock>1)&&!until(sides,clock)){
     const who=sides[0].next<=sides[1].next?0:1,me=sides[who]
     clock=me.next
-    const gap=Math.min(.1,clock-me.last)
+    const gap=Math.min(.1,clock-me.last),away=who===1&&net.away&&clock>=net.away[0]&&clock<net.away[1]
+    me.link.sleep(away)
     me.last=clock;me.next+=me.frame*(.8+.4*random())+(random()<.002?.15:0)
     for(const from of [0,1])if(waiting[from]&&clock>=due[from]){
-      due[from]=clock+1/30
+      due[from]=clock+(sides[from].link.away?1:1/30)
       const cut=net.cut&&clock>=net.cut[0]&&clock<net.cut[1]
       if(!cut&&random()>=(net.lost??0))way[from].push({at:clock+net.late+random()*(net.spread??0),text:waiting[from]})
       waiting[from]=null
@@ -64,7 +65,7 @@ function play({a,b,seed:s,net,most=400,until=()=>false,rate=[60,47]}){
     let held=false
     for(let n=me.ticks(gap*me.link.pace);n>0;n--){
       if(!me.link.ready){me.link.miss();held=true;break}
-      me.match.step(me.link.next(me.link.over?{}:me.person.input()))
+      me.match.step(me.link.next(me.link.over||away?{}:me.person.input()))
     }
     if(held){me.run+=gap;if(me.match.battle.tick>360){me.held+=gap;me.longest=Math.max(me.longest,me.run)}}else me.run=0
     me.lags.push(me.link.lag)
@@ -149,6 +150,11 @@ const CASES={
   },
   good(){const g=play({a:0,b:1,seed:5,net:good});report('A good line',g);same(g);assert.equal(g.sides[0].match.phase,'over')},
   poor(){const g=play({a:2,b:3,seed:6,net:poor});report('A poor line',g);same(g);assert.equal(g.sides[0].match.phase,'over')},
+  away(){
+    const g=play({a:0,b:1,seed:5,net:{...good,away:[8,20]},until:(sides,clock)=>clock>34})
+    report('One looks at another tab',g);for(const {link} of g.sides)assert.equal(link.split,null)
+    assert.ok(g.sides[0].held<1.1,'the other one had to wait '+g.sides[0].held);assert.ok(g.sides[1].link.lag<.3)
+  },
   cut(){
     // Nothing gets through for four seconds. The fight waits, and goes on where it was.
     const g=play({a:4,b:0,seed:7,net:{...good,cut:[12,16]},most:40});report('Cut off for 4 s',g);same({sides:g.sides.map(s=>({...s,match:{...s.match,tally:null,winner:null,round:0}}))})
