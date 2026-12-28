@@ -14,6 +14,7 @@ import {broken} from '../arena/condition.js'
 import {watch} from '../speed/watch.js'
 import {launch as compile, launched, warm} from '../speed/warm.js'
 import {thinner} from '../speed/thin.js'
+import {lobby} from '../online/lobby.js'
 
 export const TITLE='The Crucible'
 const {clamp,damp,lerp}=T.MathUtils,D=Math.PI/180,V=(...a)=>new T.Vector3(...a)
@@ -25,6 +26,8 @@ const tell=(type,detail={})=>dispatchEvent(new CustomEvent('garage',{detail:{typ
 // What the sound of a choice goes by.
 const SOUND={rival:'rivals',crane:'guns'}
 const pause=ms=>new Promise(ok=>setTimeout(ok,ms))
+// Marks a person in the list of those that you can fight, where a rival goes by its id.
+const AT='@',ANYONE='anyone',GREET=20,TOLD=12
 
 export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,arena}){
   const steady=watch({r,pipeline,canvas,software,key:false}),thin=thinner(),pulse={phase:'garage',battle:{time:0}}
@@ -35,6 +38,9 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
   // The person in the garage: feet, view and speed.
   const me={at:[...START.at],yaw:0,pitch:0,pace:0,stride:0,goal:null,near:null}
   const keys=new Set()
+  // Whoever else has this page open. `guest` is the one that you want to fight: a peer, ANYONE while nobody is there, or null.
+  const claude=globalThis.claude,friends=lobby({use:claude?.use&&(name=>claude.use(name)),known,changed:meet,begin})
+  let guest=null,wished=false
   let place=null,hooks=null,crew=[],building=null,built=false,running=false,paused=false,request=0,last=0,clock=0,shake=0
 
   // ---- where the camera is ----
@@ -69,7 +75,7 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
       crane:()=>({...WHOLE,side:-3.4,up:7.2,ahead:1.5,wide:11.5,turn:-.22}),
       rival:()=>({...WHOLE,side:0,wide:10})
     }[seat]?.()??WHOLE
-    stand=what==='rival'?foe():index()
+    stand=what==='rival'&&foe()>=0?foe():index()
     for(const [i,c] of crew.entries())c.life.show(i===index()?seat:null,facing)
     hang()
   }
@@ -127,7 +133,7 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
   }
 
   // ---- what the screens can ask for ----
-  const now=()=>sheetOf(book.state,known)
+  const sheetNow=()=>({...sheetOf(book.state,known,crowd()),gate:gate()})
   const act={
     begin(){if(phase!=='title'||!ready())return;tell('ui',{kind:'pick'});stroll();},
     // Two rivals against each other, with nobody at the controls.
@@ -136,24 +142,34 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
       leave(()=>select('arena',{entrance:true,entries:[a,b].map(seat)}))
     },
     inspect(){leave(()=>select(false))},
-    back(){tell('ui',{kind:'back'});stroll()},
-    fit(step){tell('ui',{kind:'move'});fit(step?(index()+step+mechs.length)%mechs.length:me.near??index())},
+    back(){tell('ui',{kind:'back'});if(friends.waiting)friends.withdraw();else stroll()},
+    // To the people who have this page open.
+    friend(){
+      if(!ready()){wished=true;return}
+      tell('ui',{kind:'pick'});guest??=friends.people[0]?.peer??ANYONE;fit(me.near??index());screens.open('rival')
+    },
+    fit(step){tell('ui',{kind:'move'});friends.withdraw();fit(step?(index()+step+mechs.length)%mechs.length:me.near??index())},
     // A place on the mech, or one of the other two things that you choose: the gun of the crane and the rival.
     open(what){if(phase==='fit'&&what!==open){const from=stand;view(what);if(stand!==from)enter('fit',1.5)}},
     pick(what,id){
       const old=foe()
+      friends.withdraw()
       if(what==='crane'){book.ask(id);hang()}
-      else if(what==='rival'){book.change({rival:wish=id});for(const i of new Set([old,foe(),index()]))mood(i);if(foe()!==old){enter('fit',1.5);stand=foe()}}
+      else if(what==='rival'){if(id.startsWith(AT))guest=id.slice(1);else{guest=null;book.change({rival:wish=id})}for(const i of new Set([old,foe(),index()]))mood(i);if(foe()!==old){enter('fit',1.5);stand=foe()<0?index():foe()}}
       else{book.wear(what,id);wear(index());view(open)}
-      tell('fit',{what:SOUND[what]??what,id});screens.show('fit',now())
+      tell('fit',{what:SOUND[what]??what,id});screens.show('fit',sheetNow())
     },
-    launch,rematch(){screens.show(null);tell('ui',{kind:'pick'});select('arena',again)},
+    launch,rematch(){
+      tell('ui',{kind:'pick'})
+      if(!score.with){screens.show(null);select('arena',again);return}
+      friends.waiting?friends.withdraw():friends.ask(score.with,mine());if(friends.waiting||!friends.duel)meet()
+    },
     garage(){select('garage')}
-  },screens=menu({title:TITLE,act})
+  },screens=menu({title:TITLE,act,online:friends.state!=='off'})
   const ready=()=>crew.length===mechs.length&&crew.every(c=>c.fine)
   // Mechs that nobody looks at yet and that still have to change what they carry.
   const late=new Set()
-  const foe=()=>mechs.findIndex(m=>m.id===RIVALS.find(q=>q.id===book.state.rival).mech)
+  const foe=()=>{const id=guest?person()?.mech:RIVALS.find(q=>q.id===book.state.rival).mech;return mechs.findIndex(m=>m.id===id)}
   function mood(i){
     if(i<0)return
     if(crew[i].fine)late.add(i)
@@ -167,7 +183,7 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
   // What the mech in berth i carries. The one you will meet carries what its pilot chose.
   function worn(i){
     const m=mechs[i],rival=RIVALS.find(q=>q.id===book.state.rival)
-    return m.wear((phase==='fit'||phase==='launch')&&i===foe()&&i!==index()?rival.loadout:book.state.fits[m.id].loadout)
+    return m.wear(!guest&&(phase==='fit'||phase==='launch')&&i===foe()&&i!==index()?rival.loadout:book.state.fits[m.id].loadout)
   }
   function put(i,detail){
     const mech=worn(i),b=BERTHS[i]
@@ -204,36 +220,115 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
     }
     const again=phase==='fit';enter('fit',again?1.3:2);wear(i,true);if(again)view(open);else{view(null);Object.assign(seen,goal);orbit.yaw=orbit.pitch=0;room=null}
     for(const k of new Set([old,rival,foe(),i]))mood(k)
-    screens.show('fit',now())
+    friends.show({mech:book.state.mech});screens.show('fit',sheetNow());notice()
   }
   function launch(){
     if(phase!=='fit')return
-    if(now().weight.over){tell('ui',{kind:'back'});return}
+    if(sheetNow().weight.over||guest&&!person()){tell('ui',{kind:'back'});return}
+    if(guest){if(friends.waiting)return;tell('ui',{kind:'pick'});friends.ask(guest,mine());meet();return}
+    depart()
+  }
+  function depart(){
     enter('launch',0);screens.show('dark');place.door(1);place.guns.hang(null);crew[index()].life.launch();tell('launch')
   }
   function away(){
-    classList.remove('ready');select('arena',setupOf(book.state,known))
+    classList.remove('ready');select('arena',friends.duel?bout(friends.duel):setupOf(book.state,known))
   }
   const leave=go=>{tell('ui',{kind:'pick'});go()}
   // The gun that the wall gets on your next visit, and the fight that a rematch repeats.
-  let prize=null,shown=null,again=null
+  let prize=null,shown=null,again=null,sheet=null,score={}
   // The fight is over and the arena still shows it. The words come up over that picture.
   // Without a match they go again, because the next fight begins.
   function over(match){
     if(!match){screens.show(null);return}
-    const {winner,player,tally}=match,{fighters}=match.battle
+    const {winner,player,tally,online}=match,{fighters}=match.battle
     if(player<0||fighters.length!==2)return false
+    // Whoever leaves another person before the end has lost.
     const me=fighters[player],other=fighters[1-player],won=winner===null?null:winner===me.team,mine=tally[player],theirs=tally[1-player]
     const rival=RIVALS.find(q=>q.id===match.entries[1-player].rival)
     // What a rival wears may be a gun that anybody can order. The wall still promises the one that came with its mech.
     const gun=book.settle({won,rival:rival?.id,prize:match.prize&&Object.values(known.guns).find(g=>g.home===other.mech.id)?.id})
     prize=gun??prize
+    const name=rival?.name??match.entries[1-player].name??other.mech.name
+    score=online?{with:online.peer,name,...friends.score(online.key,won)}:{}
     again={entrance:!!match.entries[1-player].rival,entries:match.entries.map(({mech,loan,...e})=>e)}
     const share=t=>t.fired?Math.round(t.landed/t.fired*100)+'%':'0%'
-    screens.show('result',{won,title:won===null?'Draw':won?'You won':'You lost',rival:rival?.name??other.mech.name,mech:other.mech.name,seconds:Math.round(match.fought),
-      line:won===null?'Nobody is left standing.':won?(rival?.name??'Your rival')+' is down.':(rival?.name??'Your rival')+' is still standing.',
-      broken:[me,other].map(f=>match.harm?.[f.id]??broken(f)),stats:[['Hits',share(mine),share(theirs)]],record:book.state.record,gun:gun&&known.guns[gun]})
-    return true
+    sheet={won,title:won===null?'Draw':won?'You won':'You lost',rival:name,mech:other.mech.name,seconds:Math.round(match.fought),
+      line:won===null?'Nobody is left standing.':won?name+(online?.walkover?' has left the fight.':' is down.'):name+' is still standing.',
+      broken:[me,other].map(f=>match.harm?.[f.id]??broken(f)),stats:[['Hits',share(mine),share(theirs)]],record:book.state.record,between:online&&`You ${score.you}, ${name} ${score.them}`,gun:gun&&known.guns[gun]}
+    if(winner!==undefined)screens.show('result',{...sheet,again:rematch()})
+    notice();return true
+  }
+
+  // ---- other people ----
+  // The one that you want to fight, if that person is still here.
+  const person=()=>friends.people.find(p=>p.peer===guest)??null
+  const mine=()=>({mech:book.state.mech,...book.state.fits[book.state.mech]})
+  const bout=duel=>({entrance:true,online:duel,seat:duel.seat,seed:duel.seed,entries:duel.entries})
+  const met=new Map(),news={text:'',till:0};let against=-1,soon=0
+  // The people that the list of rivals begins with.
+  function crowd(){
+    if(friends.state==='off')return {}
+    const people=friends.people.map(p=>({id:AT+p.peer,name:p.name,short:p.short,mech:p.mech,beside:p.old?'old version':p.waits?'waits for you':p.busy?'in a fight':mechs.find(m=>m.id===p.mech).name,
+      text:p.old?'Has another version of the game open. Both of you have to load the page again.':'Fights you live, from another computer. You will see in the arena what this mech carries.'}))
+    if(!people.length)people.push({id:AT+ANYONE,name:'A friend',short:'your friend',mech:null,beside:friends.state==='on'?'not here yet':'',
+      text:'Nobody else has the game open. Invite a friend by email, with the Share button of this page. They need a Claude account. As soon as they open the game, their name appears here.'})
+    return {people,guest:guest&&AT+guest}
+  }
+  // What the button says that leads out of the hangar.
+  function gate(){
+    const {waiting}=friends
+    return {text:waiting?`Waiting for ${waiting.short}`:'Walk out',off:!!waiting||!!guest&&(!person()||person().old),waits:!!waiting}
+  }
+  // Somebody has come or gone, or wants something else.
+  function meet(){
+    const {duel,people,waiting}=friends,time=performance.now()
+    if(friends.state==='off')guest=null
+    else if(guest&&!person())guest=people[0]?.peer??ANYONE
+    if(ready())for(const p of people)if(!met.has(p.peer))met.set(p.peer,time+GREET*1000)
+    if(duel?.news&&running){
+      Object.assign(news,{text:duel.news,till:time+TOLD*1000});friends.close()
+      if(phase==='launch'){place.door(0);for(const c of crew)c.life.home();fit(index())}
+    }
+    if(running&&ready()){
+      const now=foe(),was=against
+      if(now!==was){against=now;mood(was);mood(now)}
+      if(phase==='fit'){if(open==='rival')view(open);screens.show('fit',sheetNow())}
+    }
+    if(screens.screen==='result')screens.show('result',{...sheet,again:rematch()})
+    notice()
+  }
+  // The button for another fight under the result.
+  function rematch(){
+    const them=score.with&&friends.people.find(p=>p.peer===score.with),wait=friends.waiting
+    return {text:wait?`Waiting for ${wait.short}`:'Rematch',off:!!score.with&&!them,note:!score.with?'':!them?`${score.name} has closed the game.`:them.waits&&!wait?`${score.name} wants a rematch.`:''}
+  }
+  // One line over everything about the others.
+  function notice(){
+    clearTimeout(soon)
+    const time=performance.now(),here=friends.people.filter(p=>!p.old&&p.peer!==score.with),calls=here.find(p=>p.waits),comes=here.find(p=>met.get(p.peer)>time)
+    const free=running||screens.screen==='result',fight=p=>({label:'Fight '+p.short,run:()=>accept(p.peer)}),set=p=>running&&phase==='fit'&&guest===p.peer
+    const till=Math.min(...[news.till,...comes?[met.get(comes.peer)]:[]].filter(t=>t>time))
+    const line=news.till>time?{text:news.text}
+      :friends.waiting||friends.duel?.live?null
+      :calls?set(calls)?{text:`${calls.short} is ready and waits for you.`}:{text:`${calls.short} wants to fight you.`,...free&&fight(calls)}
+      :comes&&!set(comes)?{text:`${comes.short} is here.`,...free&&fight(comes)}:null
+    screens.note(line)
+    if(line&&document.hidden)document.title=line.text
+    if(till<Infinity)soon=setTimeout(notice,till-time+20)
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(running||classList.contains('inArena')))document.title=TITLE})
+  function accept(peer){
+    if(!ready())return
+    tell('ui',{kind:'pick'});guest=peer;met.set(peer,0)
+    running?fit(phase==='walk'?me.near??index():index()):select('garage')
+    meet()
+  }
+  // Both have agreed.
+  function begin(duel){
+    if(running&&phase==='fit'){screens.note(null);depart()}
+    else if(screens.screen==='result'){screens.show(null);screens.note(null);select('arena',bout(duel))}
+    else friends.close()
   }
 
   // ---- walking ----
@@ -444,6 +539,8 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
     await launched(r)
     if(running){thin.warm(paint);steady.settle(paint)}
     built=true;screens.loading('');performance.mark('load ready');tell('built')
+    if(wished&&phase==='title'&&running)act.friend()
+    meet()
   }
   function dress(on){
     if(!place)return
@@ -454,7 +551,7 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
     }
   }
   async function switchOn(on,next){
-    running=on;classList.toggle('inGarage',on)
+    running=on;classList.toggle('inGarage',on);friends.show({busy:!on})
     if(!on){
       cancelAnimationFrame(request);request=0;keys.clear();drag=null
       dress(false);pipeline.pilot(false);screens.show(null);tell('leave');return
@@ -472,12 +569,13 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
     else if(next==='title'){enter('title',0);screens.show('title')}
     else{phase='walk';fit(index());blend=1}
     mechs.forEach((_,i)=>mood(i));for(let i=0;i<30;i++)place.update(.1,lens)
+    score={};meet();friends.close()
     // A gun that you won is new on the wall.
     if(casting!==null)cast(false)
     film(0);classList.add('ready');suspend(false)
   }
   const mode={scene:root,switchOn,suspend,over,resize(){if(running&&paused&&ready())paint()},
-    get running(){return running},get paused(){return paused},book,lens,screens,act,me,thin,advance,paint,get crew(){return crew},SHOW,
+    get running(){return running},get paused(){return paused},book,lens,screens,act,me,thin,advance,paint,get crew(){return crew},friends,SHOW,
     state:()=>({running,phase,since,screen:screens.screen,built,at:[...me.at],yaw:me.yaw,near:me.near,...book.state}),
     // For the tools: put the camera of a phase up at once.
     pose(name,set){Object.assign(me,set);if(name==='fit')fit(set?.mech??index());else{place.guns.home();enter(name,0);mechs.forEach((_,i)=>mood(i))}blend=1;advance(0);paint()}}

@@ -108,7 +108,8 @@ export function player({canvas,pause,resume}){
     sight.track(TIMESTEP,gun())
     const forward=down('KeyW')-down('KeyS')-stick.y,side=down('KeyA')-down('KeyD')-stick.x
     if(match.phase==='bell')for(const s in pull)pull[s]=false
-    const state={...sight.steer({forward,side}),aim:sight.aim.toArray(),target:sight.lock,...pull}
+    // `hand` is the same before the mech's own heading comes into it, for a fight over the network.
+    const state={...sight.steer({forward,side}),hand:{forward,side,yaw:sight.yaw},aim:sight.aim.toArray(),target:sight.lock,...pull}
     for(const name in KEYS)state[name]=down(KEYS[name])
     if(ticks%4===0)buttons.draw(me,match.battle,{offer:match.phase!=='bell'&&!!match.battle.offer?.(me)||!!me.swap,many:sight.foes.length>1})
     return state

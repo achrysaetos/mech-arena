@@ -1,9 +1,11 @@
 import {writeFileSync, readFileSync, readdirSync, existsSync, mkdirSync} from 'node:fs'
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js'
 import {resolve} from 'node:path'
+import {createHash} from 'node:crypto'
 import {build} from 'esbuild'
 import {compile} from '../src/mech/build.js'
-import {loadMech, mechIds, mechsPlugin, pick} from './mechs.mjs'
+import {loadMech, mechIds, pick} from './mechs.mjs'
+import {bundle} from './bundle.mjs'
 
 // node tools/build.mjs            the page, and Kestrel-07.glb
 // node tools/build.mjs --view     the page only
@@ -46,9 +48,11 @@ if(!only){
     b.onResolve({filter:/^clips$/},()=>({path:'clips',namespace:'clips'}))
     b.onLoad({filter:/.*/,namespace:'clips'},()=>({contents:'export const clips='+JSON.stringify(Object.fromEntries(readdirSync(dir).filter(f=>f.endsWith('.mp3')).map(f=>[f.slice(0,-4),readFileSync(dir+f,'base64')])))}))
   }}
-  const bundle=await build({entryPoints:['src/viewer.js'],write:false,minify:true,bundle:true,format:'iife',target:'es2022',loader:{'.avif':'binary','.woff2':'dataurl'},plugins:[mechsPlugin,arena,worker,clips]})
+  const text=await bundle({entryPoints:['src/viewer.js'],minify:true,loader:{'.avif':'binary','.woff2':'dataurl'},plugins:[arena,worker,clips]})
+  // Two pages only fight each other if they hold the same code, see src/online/lobby.js.
+  const code=text.replace('__VERSION__',createHash('sha256').update(text).digest('hex').slice(0,10))
   const html=readFileSync('src/page.html','utf8').replace('/* HUD */',()=>readFileSync('src/hud.css','utf8')).replace('</head>',()=> '<!-- Three.js\n'+readFileSync('node_modules/three/LICENSE','utf8')+'\n\nBarlow Condensed\n'+readFileSync('src/ui/barlow-condensed-LICENSE.txt','utf8').replaceAll('--','==')+'\n-->\n</head>')
-    .replace('<!--CODE-->',()=>bundle.outputFiles[0].text.replace(/<\/script/gi,'<\\/script'))
+    .replace('<!--CODE-->',()=>code.replace(/<\/script/gi,'<\\/script'))
   writeFileSync('index.html',html)
   if(!trial){
     mkdirSync('docs',{recursive:true})

@@ -97,6 +97,9 @@ body:is(.scene,.crew-break,:has(>.gm[data-screen=result]))>.ar-touch .ar-rack{to
 .ar-call>span b{font-weight:600;color:inherit}
 .ar-call>span b[data-tone=a]{color:#f0a63c}.ar-call>span b[data-tone=b]{color:#ff5b3a}
 .ar-call.ar-gone{opacity:0}
+.ar-wait{position:absolute;left:0;right:0;top:44%;margin:0;text-align:center;font:600 30px/1.1 "Barlow Condensed",Arial Narrow,sans-serif;color:#ece8dd;text-shadow:0 0 3px #07090a80,0 2px 16px #07090aa6;font-variant-numeric:tabular-nums}
+.ar-wait:empty,.ar-resting .ar-wait,.ar-note:empty,.ar-online .ar-anew{display:none}
+.ar-note{margin:-10px 0 0;max-width:min(420px,86vw);text-align:center;font:500 18px/1.35 "Barlow Condensed",Arial Narrow,sans-serif;color:#ece8ddb3;text-wrap:balance}
 .ar-call[data-kind=count]{--size:150px}
 .ar-call[data-kind=alarm] .ar-heading{color:#ff5b3a}
 .ar-call[data-kind=down]{--size:64px}
