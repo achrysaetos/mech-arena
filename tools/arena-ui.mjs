@@ -30,7 +30,8 @@ try{
   await finish()
   assert.notEqual((await state()).winner,undefined)
   await page.waitForSelector('.ar-result[open]');await snap('result')
-  assert.ok(await page.evaluate(()=>[...document.querySelectorAll('.ar-art img,.ar-winner img')].slice(-1)[0].naturalWidth>0),'the winner has a picture')
+  // A brawl can also end without a winner.
+  if((await state()).winner!==null)assert.ok(await page.evaluate(()=>document.querySelector('.ar-winner img')?.naturalWidth>0),'the winner has no picture')
   await page.click('.ar-result .ar-plain:has-text("New fight")');await page.waitForSelector('.ar-setup[open]');await snap('setup')
 
   await page.click('.ar-setup label:has-text("Duel")');await page.click('.ar-setup label:has-text("Take the controls")')
