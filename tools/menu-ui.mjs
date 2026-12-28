@@ -135,6 +135,6 @@ const TESTS={
   }
 }
 try{
-  for(const name in TESTS)if(!parts.length||parts.includes(name)){await TESTS[name]();assert.deepEqual(errors,[])}
+  for(const name in TESTS)if(!parts.length||parts.includes(name)){await TESTS[name]();assert.deepEqual(errors,[]);for(const c of browser.contexts())await c.close()}
   console.log('Menu: '+(parts.join(', ')||Object.keys(TESTS).join(', '))+' checked, no errors')
 }finally{await browser.close()}

@@ -88,11 +88,11 @@ const good={late:.05,spread:.02},poor={late:.11,spread:.09,lost:.06}
 // side hears nothing and is not heard, and `out` says whether its own computer knows.
 function table({late=.05}={}){
   const shown=[{game:{}},{game:{}}],heard=[null,null],way=[];let clock=0
-  const t={shown,heard,gone:[false,false],on:[true,true],cut:false,get clock(){return clock}}
+  const t={shown,heard,gone:[false,false],on:[true,true],moved:[0,0],cut:false,twist:m=>m,get clock(){return clock}}
   const entries=[seat(RIVALS[0]),seat(RIVALS[1])]
   t.sides=[0,1].map(me=>new Duel({id:'d',seat:me,entries,seed:3,peer:'p'+(1-me),token:7,name:'Sam',now:()=>clock*1000,line:{
-    read:()=>t.gone[1-me]||!t.on[me]?undefined:heard[me]??{},connected:()=>t.on[me],
-    say(m){shown[me]={...shown[me],duel:m};way.push({to:1-me,at:clock+late,text:JSON.stringify(shown[me])})}}}))
+    read:()=>t.gone[1-me]||!t.on[me]?undefined:heard[me]??{},connected:()=>t.on[me],moved:()=>t.moved[me],
+    say(m){shown[me]={...shown[me],duel:me?t.twist(m):m};way.push({to:1-me,at:clock+late,text:JSON.stringify(shown[me])})}}}))
   t.arena=who=>{const d=t.sides[who];d.carry(new Match({entries,seed:3,seat:who}));d.enter()}
   // Every side runs like the page, 60 times a second.
   t.run=(seconds,busy=[true,true])=>{
@@ -136,13 +136,13 @@ function street(net={lost:0,late:20}){
     all.push(me)
     const meet=(a,b)=>{
       const [p,q]=[lane(),lane()];p.end=q;q.end=p
-      for(const [who,other,own] of [[a,b,p],[b,a,q]]){who.peers[other.id]={connection:{createDataChannel:(name,o)=>{assert.deepEqual([o.negotiated,o.ordered,o.maxRetransmits],[true,false,0]);setTimeout(()=>{own.readyState='open';own.onopen?.()});return own}}};who.on.join?.({peerId:other.id})}
+      for(const [who,other,own] of [[a,b,p],[b,a,q]]){who.peers[other.id]={connection:{close(){net.closed=(net.closed??0)+1;p.close();q.close();a.on.leave({peerId:b.id});b.on.leave({peerId:a.id});setTimeout(()=>meet(a,b),50)},createDataChannel:(name,o)=>{assert.deepEqual([o.negotiated,o.ordered,o.maxRetransmits],[true,false,0]);setTimeout(()=>{own.readyState='open';own.onopen?.()});return own}}};who.on.join?.({peerId:other.id})}
     }
     setTimeout(()=>{for(const other of here)net.walls?[me,other].forEach(p=>p.on.error({code:'peer-connect-failed'})):meet(me,other);here.add(me)})
     return {onPeerJoin(f){me.on.join=f},onPeerLeave(f){me.on.leave=f},onError(f){me.on.error=f},getPeers:()=>me.peers,getSelf:async()=>({peerId:me.id}),
       leave(){here.delete(me);for(const p of here)p.on.leave({peerId:me.id})}}
   }
-  return {all,net,meet:o=>direct({...o,join,sockets:()=>net.deaf?{}:{a:{readyState:1}},reach:async()=>!net.offline})}
+  return {all,net,meet:o=>direct({...o,join,sockets:()=>net.deaf?{}:{a:{readyState:net.adrift?3:1}},reach:async()=>!net.offline})}
 }
 const pause=ms=>new Promise(ok=>setTimeout(ok,ms)),home=garageBook(null,known).state.fits
 const fit=(mech,more)=>({mech,...home[mech],...more})
@@ -256,28 +256,47 @@ const CASES={
     t=table();t.arena(0);t.arena(1);t.run(4);t.on[0]=false;t.run(5);assert.match(t.sides[0].notice,/^Your connection is gone/);t.run(16);assert.equal(t.sides[0].end,'lost');assert.match(t.sides[0].news,/does not count/);assert.ok(!t.sides[0].walkover)
     // It is back in time.
     t=table();t.arena(0);t.arena(1);t.run(4);t.on[0]=false;t.run(5);t.on[0]=true;const at=t.sides[0].match.battle.tick;t.run(3);assert.ok(t.sides.every(d=>!d.end&&d.match.battle.tick>at+200))
+    // The line between the two is gone, and both have the rest of the internet. Each would win, but one of them has changed its network.
+    t=table();t.arena(0);t.arena(1);t.run(4);t.cut=true;t.moved[1]=1;t.run(21);assert.deepEqual(t.sides.map(d=>[d.end,d.walkover]),[['gone',true],['lost',false]])
     // Two fights that are not the same end without a winner.
     t=table();t.arena(0);t.arena(1);t.run(4);t.sides[0].match.battle.fighters[1].drive.pos.x+=1e-9;t.run(3);for(const d of t.sides)assert.equal(d.end,'split')
   },
+  // The other page does not play by the rules.
+  cheat(){
+    // It says that this side was away, which it never was.
+    let t=table();t.arena(0);t.arena(1);t.run(4);t.twist=m=>({...m,x:true,q:true});t.run(1);assert.equal(t.sides[0].end,'left');assert.ok(t.sides[0].walkover)
+    // It goes on talking, but no longer says what its mech does.
+    t=table();t.arena(0);t.arena(1);t.run(4);const stop=t.sides[1].link.mine.length;t.twist=m=>({...m,n:stop,w:''});t.run(22);assert.ok(!t.sides[0].end);t.run(5);assert.equal(t.sides[0].end,'gone');assert.ok(t.sides[0].walkover)
+  },
   // Without Claude: somebody makes a link, and whoever opens it is in the same room.
   async link(){
-    const s=street({lost:.2,late:60}),shelf=new Map(),storage={getItem:k=>shelf.get(k)??null,setItem:(k,v)=>shelf.set(k,v)}
-    const open=(href,more)=>{const w=door({claude:null,able:true,storage,place:new URL(href),meet:s.meet,...more}),duels=[];return {w,duels,lobby:lobby({use:w.use,known,changed(){},begin:d=>duels.push(d)})}}
+    const keeper=map=>({getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)}),s=street({lost:.2,late:60}),shelf=new Map(),storage=keeper(shelf)
+    const open=(href,more)=>{const w=door({claude:null,able:true,storage,session:keeper(new Map()),place:new URL(href),meet:s.meet,...more}),duels=[],page={w,duels,changes:0};return Object.assign(page,{lobby:lobby({use:w.use,known,changed(){page.changes++},begin:d=>duels.push(d)})})}
     const a=open('https://example.com/game/?x=1');assert.ok(!a.w.open&&!a.w.invited&&!a.w.link&&!a.w.name);await pause(50);assert.equal(a.lobby.state,'connecting');assert.equal(s.all.length,0,'nobody is told of this page before it wants that')
     a.w.enter('  Cal\u202e   Tang ');assert.match(a.w.link,/^https:\/\/example\.com\/game\/#room=[a-z2-9]{16}$/);assert.equal(shelf.get('mech-bot.name'),'Cal Tang')
     await pause(50);assert.equal(a.lobby.state,'on');assert.deepEqual(a.lobby.people,[]);assert.equal(s.all[0].config.password,a.w.link.slice(-16))
-    const b=open(a.w.link);assert.ok(b.w.invited&&!b.w.open);assert.equal(b.w.name,'Cal Tang','the browser remembers the name');b.w.enter('Sam');await pause(900)
+    const b=open(a.w.link);assert.ok(b.w.invited&&!b.w.open);assert.equal(b.w.name,'Cal Tang','the browser remembers the name');assert.ok(!b.w.back,'goes to a stranger without a word');b.w.enter('Sam');await pause(900)
     assert.deepEqual(a.lobby.people.map(p=>p.name),['Sam']);assert.deepEqual(b.lobby.people.map(p=>p.name),['Cal Tang'])
+    // Somebody who says something new all the time does not keep this page from anything else.
+    const before=a.changes;for(let i=0;i<=400;i++){b.lobby.show({busy:i%2===1});if(i%4===0)await pause(1)}
+    assert.ok(a.changes>before&&a.changes-before<30,(a.changes-before)+' changes');await pause(400);assert.ok(!a.lobby.people[0].busy)
     // They agree although one message in five is lost and later ones overtake others.
     const [p,q]=[a,b].map(o=>o.lobby.people[0].peer);a.lobby.ask(p,fit('kestrel'));await pause(700);assert.ok(b.lobby.people[0].waits);b.lobby.ask(q,fit('stiletto'));await pause(900)
     const [x,y]=[a.duels[0],b.duels[0]];assert.ok(x&&y);assert.deepEqual([x.id,x.seed,x.seat],[y.id,y.seed,1-y.seat]);assert.equal(x.line.connected(),true)
     // Nothing comes through, and this side knows whose fault that is.
     s.net.cut=true;await pause(4500);assert.equal(x.line.connected(),true);s.net.offline=true;await pause(1500);assert.equal(x.line.connected(),false);s.net.cut=s.net.offline=false;await pause(1500);assert.equal(x.line.connected(),true)
+    // This computer goes over to another network, and sleeps. A connection that has died is made again at once.
+    assert.equal(x.moved,0);s.net.adrift=true;await pause(600);s.net.adrift=false;await pause(600);assert.equal(x.line.moved(),1)
+    const clock=Date.now;s.net.cut=true;await pause(300);Date.now=()=>clock()+6e4;await pause(1900);assert.ok(s.net.closed>=1&&s.net.closed<=2,'closed '+s.net.closed);s.net.cut=false;await pause(900);Date.now=clock
+    assert.equal(a.lobby.people.length,1);assert.equal(b.lobby.people.length,1);assert.ok(y.line.read())
     // Whoever closes the page is gone at once.
     const c=s.meet({code:a.w.link.slice(-16),name:'Kim'});(await c.use('room')).presence({game:{v:'x'}});await pause(700);assert.equal(a.lobby.people.length,2);c.close();await pause(3700);assert.equal(a.lobby.people.length,1)
     // Why nobody comes.
     assert.equal(a.w.trouble,null);const t=street({walls:true,lost:0,late:5}),m=t.meet({code:'x'}),n=t.meet({code:'x'});await pause(50);assert.equal(m.trouble,'blocked');m.close();n.close()
     const u=street({deaf:true}).meet({code:'y'});assert.equal(u.trouble,null);await pause(8100);assert.equal(u.trouble,'deaf');u.close()
+    // The same tab goes straight back into its room after it was loaded again. A browser that keeps nothing works too.
+    const tab=keeper(new Map()),d=open('https://example.com/',{session:tab});d.w.enter('Dan');assert.ok(open(d.w.link,{session:tab}).w.back);assert.ok(!open(d.w.link).w.back)
+    const none=door({claude:null,able:true,storage:null,session:null,place:new URL('https://example.com'),meet:s.meet});none.enter('Eve');assert.ok(none.link)
     // A page from a file sends people to the site. A page of Claude has its own room, and a browser that can do neither has none.
     const f=open('file:///home/me/game.html');f.w.enter('Fay');assert.match(f.w.link,/^https:\/\/achrysaetos\.github\.io\/mech-arena\/#room=/)
     assert.ok(door({claude:{use:async()=>1}}).open);assert.equal(door({claude:null,able:false,place:new URL('https://example.com')}),null)

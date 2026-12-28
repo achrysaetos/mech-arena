@@ -362,8 +362,8 @@ export function menu({title,act,online}){
   // The keyboard on a touch screen is no keyboard to play with.
   addEventListener('keydown',e=>{if(e.target.tagName!=='INPUT')setHand('keys')},true)
   addEventListener('resize',()=>{area=null;view?.resize?.()})
-  // After a click or a tap nothing stays marked, so Enter does again what the screen says.
-  root.addEventListener('click',e=>{if(e.detail)document.activeElement?.blur()})
+  // After a click or a tap nothing stays marked, so Enter does again what the screen says. The click may have opened a dialog.
+  root.addEventListener('click',e=>{if(e.detail&&!document.activeElement?.closest('dialog'))document.activeElement?.blur()})
   // key() has done it already: a held key must not press the button again, nor the release of Space.
   root.addEventListener('keydown',e=>{if(e.repeat&&/^(Enter|NumpadEnter|Space)$/.test(e.code))e.preventDefault()})
   root.addEventListener('keyup',e=>{if(e.code==='Space')e.preventDefault()})

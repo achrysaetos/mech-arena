@@ -16,7 +16,7 @@ Code in Three.js builds the mechs and the arena while the page loads, so the gam
 
 ## Play
 
-Open **[achrysaetos.github.io/mech-arena](https://achrysaetos.github.io/mech-arena/)** in a browser with WebGL 2. The whole game is one page of 11 MB.
+Open **[achrysaetos.github.io/mech-arena](https://achrysaetos.github.io/mech-arena/)** in Chrome or Edge 119, Firefox 121 or Safari 17.4, or anything newer. The whole game is one page of 11 MB.
 
 To play offline, open [docs/index.html](docs/index.html) on GitHub, press **Download raw file**, and open the file in your browser.
 
@@ -40,7 +40,7 @@ The page opens on this title screen. The Crucible is the name of the arena.
 Two people can fight each other live, each on their own computer. It is free, and nobody needs an account.
 
 1. Press **Fight a friend** on the title screen and type the name that your friend should see.
-2. Press **Copy the link for a friend** and send the link. Your friend opens it in any browser with WebGL 2.
+2. Press **Copy the link for a friend** and send the link. Your friend opens it in their browser.
 3. As soon as your friend's name stands under **Against**, choose your mech and press **Walk out**. Your friend gets a line that you want to fight.
 4. The fight starts when your friend walks out too.
 

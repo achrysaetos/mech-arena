@@ -10,7 +10,7 @@ import {Duel} from './duel.js'
 
 // tools/build.mjs puts a number here that changes with the code. Two different versions would not come to the same fight.
 export const VERSION='__VERSION__'
-const POLL=250,LONG=20
+const POLL=250,REST=40,LONG=20
 const GAP=3000          // milliseconds that somebody may be missing from the room, which happens for a moment with every new connection
 const clean=text=>String(text??'').replace(/[\p{C}\p{Z}\s]+/gu,' ').trim()
 const cut=(text,most)=>text.length>most?text.slice(0,most-1).trimEnd()+'…':text
@@ -19,7 +19,7 @@ const tokened=n=>Number.isSafeInteger(n)&&n>0&&n<2**31
 
 // `changed` is called when there is something new to show, and `begin(duel)` when two have agreed.
 export function lobby({use,known,changed,begin}){
-  let room=null,user=null,state=use?'connecting':'off',people=[],want=null,duel=null,seen='',last=0
+  let room=null,user=null,state=use?'connecting':'off',people=[],want=null,duel=null,seen='',last=0,looked=0,soon=0
   const names=new Map(),scores=new Map(),stay=new Map()
   const say=patch=>room?.presence(patch).catch(e=>{if(e?.code==='invalid_argument')console.error(e)})
   const own={v:VERSION,mech:null,busy:false}
@@ -35,7 +35,7 @@ export function lobby({use,known,changed,begin}){
   }
   function look(){
     if(!room)return
-    const me=self(),fresh=[],time=performance.now()
+    const me=self(),fresh=[],time=looked=performance.now()
     people=room.peers().filter(p=>!p.sameTab&&p.kind==='viewer'&&typeof p.presence.game?.v==='string').map(({peer,by,isMe,presence:{game,want:w}})=>{
       if(by&&!isMe&&user&&!names.has(by))fresh.push(by)
       const whole=isMe?'You, in another window':names.get(by)||'Someone',mech=known.mechs.find(m=>m.id===game.mech)
@@ -65,7 +65,7 @@ export function lobby({use,known,changed,begin}){
     if(!entries[1-seat])return
     entries[1-seat].name=them.short;last=them.want.n
     duel=new Duel({id:a+'.'+b,seat,entries,seed:(a^Math.imul(b,0x9e3779b1))>>>1,peer:them.peer,token:them.want.n,name:them.short,line:{
-      read:()=>room?.peers().find(p=>p.peer===them.peer)?.presence,say:m=>say({duel:m}),connected:()=>!!room?.connected()}})
+      read:()=>room?.peers().find(p=>p.peer===them.peer)?.presence,say:m=>say({duel:m}),connected:()=>!!room?.connected(),moved:()=>room?.moved?.()}})
     duel.key=them.key
     begin(duel)
   }
@@ -77,7 +77,12 @@ export function lobby({use,known,changed,begin}){
     room=r;state='on'
     say({game:own})
     const lost=()=>{room=null;state='off';people=[];want=null;changed()}
-    room.onPeers(look,lost);setInterval(look,POLL);look()
+    // However often somebody speaks, the page looks only so many times a second.
+    const stir=()=>{
+      const rest=looked+REST-performance.now()
+      if(rest<=0)look();else soon||=setTimeout(()=>{soon=0;look()},rest)
+    }
+    room.onPeers(stir,lost);setInterval(look,POLL);look()
   }
   if(use)connect()
 
