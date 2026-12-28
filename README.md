@@ -46,7 +46,7 @@ Two people can fight each other live, each on their own computer. It is free, an
 
 The fight doesn't stop while a menu is open. Who leaves it loses.
 
-The two browsers connect directly, so you and your friend can see each other's IP address. Some networks don't allow such a connection. If you can't meet, try another one, such as a phone hotspot. [src/online](src/online/README.md) explains how it works.
+A small server passes on what the two pilots do, so it doesn't matter which networks you are in. [src/online](src/online/README.md) explains how it works.
 
 ## A duel from start to end
 

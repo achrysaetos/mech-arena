@@ -1,7 +1,8 @@
-// The way in without Claude, in two real pages: one makes a link, the other opens it, they connect directly over WebRTC, and
-// fight. The public relays are played here, so nothing leaves this computer.
-//   npm run page && node tools/online-link.mjs
+// The way in without Claude, in two real pages: one makes a link, the other opens it, they meet in a room on the server of
+// the game, and fight.
+//   npm run page && node tools/online-link.mjs [server]: an address such as ws://localhost:8787. Without one, the test plays it.
 import {launch} from './browser.mjs'
+import {cloud} from './cloud.mjs'
 import {createServer} from 'node:http'
 import {createReadStream, mkdirSync} from 'node:fs'
 import assert from 'node:assert/strict'
@@ -10,18 +11,13 @@ const errors=[],start=Date.now(),log=(...m)=>console.log(((Date.now()-start)/100
 const site=createServer((q,s)=>{s.setHeader('content-type','text/html');createReadStream('index.html').pipe(s)}).listen(0,'localhost');await new Promise(ok=>site.on('listening',ok))
 const home=`http://localhost:${site.address().port}/`,browser=await launch()
 
-// A Nostr relay as far as Trystero needs it. Everything that anybody says goes to whoever has asked for its kind and topic.
-const asked=new Set()
-const fits=(f,e)=>(!f.kinds||f.kinds.includes(e.kind))&&(!f.since||e.created_at>=f.since)&&Object.entries(f).every(([k,v])=>k[0]!=='#'||e.tags.some(([t,x])=>t===k[1]&&v.includes(x)))
-function relay(socket){
-  const mine=new Map(),all={socket,mine};asked.add(all)
-  socket.onMessage(text=>{
-    const [what,id,...rest]=JSON.parse(text)
-    if(what==='REQ'){mine.set(id,rest);socket.send(JSON.stringify(['EOSE',id]))}
-    else if(what==='CLOSE')mine.delete(id)
-    else if(what==='EVENT'){socket.send(JSON.stringify(['OK',id.id,true,'']));for(const {socket:to,mine:m} of asked)for(const [sub,filters] of m)if(filters.some(f=>fits(f,id)))to.send(JSON.stringify(['EVENT',sub,id]))}
-  })
-  socket.onClose(()=>asked.delete(all))
+// The server of the game. The test plays it, or passes everything on to one that runs somewhere.
+const real=process.argv[2],played=cloud(),lines=new Map()
+const line=url=>real?new WebSocket(url.replace(/^wss:\/\/[^/]+/,real),{headers:{origin:'https://achrysaetos.github.io'}}):new played.Socket(url)
+function server(socket){
+  const out=line(socket.url());lines.set(socket,out)
+  out.onmessage=e=>socket.send(e.data);out.onclose=e=>{lines.delete(socket);socket.close({code:e.code===1006?1011:e.code})}
+  socket.onMessage(text=>{if(out.readyState===1)out.send(text)});socket.onClose(()=>{lines.delete(socket);out.close()})
 }
 // As in online-ui.mjs: once the page is built, `still` stops the pictures, and it runs as it does in the background.
 function quiet(){
@@ -33,7 +29,7 @@ function quiet(){
 async function visit(name,href,options={}){
   const context=await browser.newContext({viewport:{width:960,height:540},permissions:['clipboard-read','clipboard-write'],...options}),page=await context.newPage()
   page.on('pageerror',e=>errors.push(name+': '+e.message)&&console.error(name,e.stack));page.on('console',m=>{if(m.type()==='error')errors.push(name+': '+m.text())&&console.error(name,m.text())})
-  await page.addInitScript(quiet);await page.routeWebSocket(/^wss:/,relay);await page.goto(href)
+  await page.addInitScript(quiet);await page.routeWebSocket(/^wss:/,server);await page.goto(href)
   return {page,name,
     until:(fn,arg,timeout=240000)=>page.waitForFunction(fn,arg,{timeout,polling:100}).catch(async e=>{console.error(await page.evaluate(()=>JSON.stringify([garage.friends.people,garage.friends.waiting,garage.state().phase,garage.state().rival,[...document.querySelectorAll('.gm [aria-pressed=true]')].map(b=>b.outerHTML.slice(0,400)),document.querySelector('.gm').innerText])));throw e}),
     built:async()=>{await page.waitForFunction(()=>window.garage?.state?.().built||document.body.dataset.error,null,{timeout:240000});await page.evaluate(()=>{window.still=true});log(name,'has the page')},
@@ -45,13 +41,13 @@ const ask='dialog.gm-ask',both=(list,fn)=>Promise.all(list.map(fn))
 const a=await visit('cal',home+'?verify');await a.built()
 // Nobody hears of this page before it asks for a link, and a name is needed. A click leaves the mark in the field for it.
 const friend=()=>a.page.click('.gm-title .way:has-text("Fight a friend")')
-assert.equal(asked.size,0);await friend();await a.page.waitForSelector(ask);await a.snap('ask')
+assert.equal(lines.size,0);await friend();await a.page.waitForSelector(ask);await a.snap('ask')
 await a.page.keyboard.press('Enter');assert.ok(await a.page.isVisible(ask),'goes on without a name');await a.page.keyboard.press('Escape');await a.page.waitForSelector(ask,{state:'detached'})
 await friend();await a.page.keyboard.type('Cal nhg?1m');assert.equal(await a.page.inputValue(ask+' input'),'Cal nhg?1m');await a.page.fill(ask+' input','Cal');await a.page.keyboard.press('Enter')
 await a.until(()=>garage.screens.screen==='fit');await a.news('Nobody else is here yet');await a.snap('alone')
 assert.ok(!await a.page.evaluate(()=>[...document.querySelectorAll('.gm .go')].find(b=>/walk out/i.test(b.ariaLabel)).disabled),'there is no way out while nobody is here')
 await a.page.keyboard.press('f');await a.news('Copied');const link=await a.page.evaluate(()=>navigator.clipboard.readText());log(link)
-assert.match(link,/^http:\/\/localhost:\d+\/#room=[a-z2-9]{16}$/);assert.ok((await a.page.url()).endsWith(link.slice(home.length)));assert.ok(asked.size>=5)
+assert.match(link,/^http:\/\/localhost:\d+\/#room=[a-z2-9]{16}$/);assert.ok((await a.page.url()).endsWith(link.slice(home.length)));assert.equal(lines.size,1)
 
 // The friend opens it, gives a name while the page still loads, and stands in the hangar as soon as it is there.
 const b=await visit('sam',link.replace('#','?verify#'));await b.page.waitForSelector(ask);await b.page.screenshot({path:'checks/online/link-invited-sam.png',timeout:90000})
@@ -68,4 +64,4 @@ await both([a,b],s=>s.until(()=>window.arena?.match?.online?.live&&arena.match.b
 const [p,q]=await both([a,b],s=>s.page.evaluate(()=>[...arena.match.online.link.checks])),mine=new Map(p),shared=q.filter(([t])=>mine.has(t));assert.ok(shared.length>1);for(const [t,h] of shared)assert.equal(h,mine.get(t),'another fight at tick '+t)
 // Sam closes the page, and Cal wins at once.
 const at=Date.now();await b.page.goto('about:blank');await a.until(()=>arena.match.online.end,null,40000);log('Sam closes the page, and Cal knows after',Date.now()-at,'ms');assert.ok(await a.page.evaluate(()=>arena.match.online.walkover))
-await browser.close();site.close();assert.deepEqual(errors,[]);console.log('Online link OK')
+await browser.close();site.close();for(const out of lines.values())out.close();assert.deepEqual(errors,[]);console.log('Online link OK')

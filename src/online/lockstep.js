@@ -7,6 +7,7 @@
 // A message says everything that the other side may still miss, so one that is lost does no harm:
 //   i  the fight        b  a number that grows    g  true once this side stands ready for the first tick
 //   q  true once this side has left               x  true if it has counted the other out
+//   z  true if the fight does not count for it any more
 //   n,w  the beats from n on that the other has not confirmed, see wire.js
 //   k  how many of the other's beats are here     t  the tick that this side is at
 //   l  how far this side is ahead of what it hears, in ticks       s  how many beats the other's come early, at least
@@ -20,7 +21,7 @@ const SPARE=[1,3]                       // beats that they should come early. Fe
 const WINDOW=24,SETTLE=1.2,CALM=4       // beats that `s` looks back, and seconds until the delay may grow and shrink again
 const BEATS=900                         // more than anybody can have on the way. Whoever sends more is not playing
 const NAP=60                            // beats that a page in the background says at once, because it may only speak once a second
-const HEART=.1,ASLEEP=1                 // seconds between messages while nothing happens, and once the result stands
+const HEART=.1,ASLEEP=1,REST=30         // seconds between messages while nothing happens, and once the result stands, and after which this side falls silent then
 const PULL=.01,PULLED=.08,EVEN=2        // how a computer that is ahead waits for the other: share of its speed for each tick, at most, and ticks that are fine
 export const CHECK=120                  // ticks from one comparison of the two fights to the next
 const SHOWN=3                           // how many of them a message holds
@@ -47,7 +48,7 @@ export class Lockstep{
   // `send` takes a message. `now` is a clock in milliseconds.
   constructor({id,match,send,now=()=>performance.now()}){
     Object.assign(this,{id,match,send,now,seat:match.player,mine:[],theirs:[],known:0,delay:DELAY.first,changed:0,clock:0,sent:-1,number:0,heard:-1,quiet:0,
-      ahead:0,behind:0,early:[],checks:new Map(),claims:new Map(),split:null,here:false,there:false,away:false,left:false,gone:false,struck:false,counted:false,echo:null,trip:null,order:undefined})
+      ahead:0,behind:0,early:[],checks:new Map(),claims:new Map(),split:null,here:false,there:false,away:false,left:false,gone:false,struck:false,counted:false,void:false,voided:false,rest:0,echo:null,trip:null,order:undefined})
     while(this.mine.length<this.delay)this.mine.push(pack({}))
     match.carry=order=>{this.order=order}
   }
@@ -73,8 +74,8 @@ export class Lockstep{
   sleep(on){this.away=on}
   // Time goes by, whether the fight goes on or not.
   wait(dt){
-    this.clock+=dt;this.quiet+=dt
-    if(this.clock-this.sent>=(this.over?ASLEEP:HEART))this.tell()
+    this.clock+=dt;this.quiet+=dt;this.rest=this.over?this.rest+dt:0
+    if(this.rest<REST&&this.clock-this.sent>=(this.over?ASLEEP:HEART))this.tell()
   }
   // The inputs of the next tick for Match.step(). `input` is what the hands do now.
   next(input){
@@ -103,12 +104,12 @@ export class Lockstep{
   tell(){
     const from=min(this.known,this.mine.length)
     this.sent=this.clock
-    this.send({i:this.id,b:++this.number,g:this.here,q:this.left,x:this.struck,n:from,w:join(this.mine.slice(from)),k:this.theirs.length,t:this.tick,l:Math.round(this.ahead*10)/10,s:min(9,...this.early),
+    this.send({i:this.id,b:++this.number,g:this.here,q:this.left,x:this.struck,z:this.void,n:from,w:join(this.mine.slice(from)),k:this.theirs.length,t:this.tick,l:Math.round(this.ahead*10)/10,s:min(9,...this.early),
       h:[...this.checks].slice(-SHOWN),c:Math.round(this.now()),e:this.echo&&[this.echo.c,Math.round(this.now()-this.echo.at)]})
   }
   // The person leaves, or the fight is over and done with. The other side can still finish what it has. `struck` says
-  // that the other one has been counted out, for not answering.
-  leave(struck=false){this.left=true;this.struck=struck;this.tell()}
+  // that the other one has been counted out, for not answering, and `empty` that the fight does not count here.
+  leave(struck=false,empty=false){this.left=true;this.struck=struck;this.void=empty;this.tell()}
   hear(m){
     if(m?.i!==this.id||!count(m.b)||m.b<=this.heard||!count(m.n)||!count(m.k)||!count(m.t)||typeof m.w!=='string')return
     this.heard=m.b;this.quiet=0
@@ -121,6 +122,7 @@ export class Lockstep{
     if(m.g===true)this.there=true
     if(m.q===true)this.gone=true
     if(m.x===true)this.counted=true
+    if(m.z===true)this.voided=true
     if(Number.isFinite(m.c))this.echo={c:m.c,at:this.now()}
     if(Array.isArray(m.e)&&m.e.every(Number.isFinite)){const trip=this.now()-m.e[0]-m.e[1];if(trip>=0&&trip<1e4)this.trip=this.trip===null?trip:this.trip+(trip-this.trip)*.1}
     if(Array.isArray(m.h))for(const c of m.h.slice(0,SHOWN))if(Array.isArray(c)&&count(c[0])&&c[0]<this.tick+20*CHECK){this.claims.set(c[0],c[1]);this.compare(c[0])}

@@ -409,10 +409,10 @@ export function menu({title,act,online}){
       if(to)for(const [i,part] of [...news.children].entries())rise(part,i*60)
     },
     // Asks for the name that others will see. `run` gets it.
-    ask({title,text,note,name,label,run}){
+    ask({title,text,name,label,run}){
       const box=el('input',{type:'text',value:name,maxLength:20,autocomplete:'nickname',spellcheck:false,enterKeyHint:'go'}),done=()=>{if(box.value.trim()){ask.close();run(box.value)}else box.focus()}
       const ask=el('dialog.ui.gm.gm-ask',{ariaLabel:title},el('form',{onsubmit:e=>{e.preventDefault();done()}},el('h2.st',{},title),el('p.big',{},text),el('label',{},el('span.small.soft',{},'Your name'),box),
-        el('div.gm-foot',{},go(label,'Enter',done),button('way','Back','Esc',()=>ask.close(),'Back')),el('p.small.soft',{},note)))
+        el('div.gm-foot',{},go(label,'Enter',done),button('way','Back','Esc',()=>ask.close(),'Back'))))
       ask.dataset.hand=root.dataset.hand;ask.addEventListener('close',()=>ask.remove());document.body.append(ask);ask.showModal();box.focus()
     },
     // Shows the choices for a place on the mech, or closes them.
