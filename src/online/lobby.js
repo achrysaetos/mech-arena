@@ -11,6 +11,7 @@ import {Duel} from './duel.js'
 // tools/build.mjs puts a number here that changes with the code. Two different versions would not come to the same fight.
 export const VERSION='__VERSION__'
 const POLL=250,LONG=20
+const GAP=3000          // milliseconds that somebody may be missing from the room, which happens for a moment with every new connection
 const clean=text=>String(text??'').replace(/[\p{C}\p{Z}\s]+/gu,' ').trim()
 const cut=(text,most)=>text.length>most?text.slice(0,most-1).trimEnd()+'…':text
 const token=()=>1+Math.floor(Math.random()*(2**31-2))
@@ -19,7 +20,7 @@ const tokened=n=>Number.isSafeInteger(n)&&n>0&&n<2**31
 // `changed` is called when there is something new to show, and `begin(duel)` when two have agreed.
 export function lobby({use,known,changed,begin}){
   let room=null,user=null,state=use?'connecting':'off',people=[],want=null,duel=null,seen='',last=0
-  const names=new Map(),scores=new Map()
+  const names=new Map(),scores=new Map(),stay=new Map()
   const say=patch=>room?.presence(patch).catch(e=>{if(e?.code==='invalid_argument')console.error(e)})
   const own={v:VERSION,mech:null,busy:false}
   const self=()=>room.peers().find(p=>p.sameTab)
@@ -27,19 +28,23 @@ export function lobby({use,known,changed,begin}){
   // A name comes a moment after its person does.
   async function learn(ids){
     for(const id of ids)names.set(id,'')
-    const found=await user.profiles(ids).catch(()=>({}))
+    const found=await user.profiles(ids).catch(()=>null)
+    if(!found){setTimeout(()=>ids.forEach(id=>names.delete(id)),20*POLL);return}
     for(const id of ids)names.set(id,clean(found?.[id]?.name))
     look()
   }
   function look(){
     if(!room)return
-    const me=self(),fresh=[]
+    const me=self(),fresh=[],time=performance.now()
     people=room.peers().filter(p=>!p.sameTab&&p.kind==='viewer'&&typeof p.presence.game?.v==='string').map(({peer,by,isMe,presence:{game,want:w}})=>{
       if(by&&!isMe&&user&&!names.has(by))fresh.push(by)
       const whole=isMe?'You, in another window':names.get(by)||'Someone',mech=known.mechs.find(m=>m.id===game.mech)
       return {peer,key:by??peer,name:cut(whole,LONG),short:isMe?'Player 2':cut(whole.split(' ')[0],14),mech:mech?.id??known.mechs[0].id,
         old:game.v!==VERSION,busy:game.busy===true,waits:!!me&&w?.who===me.peer&&tokened(w.n)&&w.n!==last,want:w}
-    }).sort((a,b)=>a.peer<b.peer?-1:1)
+    })
+    for(const p of people)stay.set(p.peer,{p,till:time+GAP})
+    for(const [peer,{p,till}] of stay)if(till<time)stay.delete(peer);else if(!people.some(q=>q.peer===peer))people.push({...p,waits:false})
+    people.sort((a,b)=>a.peer<b.peer?-1:1)
     if(fresh.length)learn(fresh)
     // The arena keeps the time of a duel, once it has built the fight.
     if(duel&&!duel.link)duel.wait(0)
@@ -60,13 +65,13 @@ export function lobby({use,known,changed,begin}){
     if(!entries[1-seat])return
     entries[1-seat].name=them.short;last=them.want.n
     duel=new Duel({id:a+'.'+b,seat,entries,seed:(a^Math.imul(b,0x9e3779b1))>>>1,peer:them.peer,token:them.want.n,name:them.short,line:{
-      read:()=>room.peers().find(p=>p.peer===them.peer)?.presence,say:m=>say({duel:m}),connected:()=>room.connected()}})
+      read:()=>room?.peers().find(p=>p.peer===them.peer)?.presence,say:m=>say({duel:m}),connected:()=>!!room?.connected()}})
     duel.key=them.key
     begin(duel)
   }
   function withdraw(){if(want){want=null;say({want:null})}}
   async function connect(){
-    const [r,u]=await Promise.all(['room','user'].map(name=>use(name).catch(()=>null)))
+    const [r,u]=await Promise.all(['room','user'].map(name=>use(name).catch(e=>{console.warn('No '+name,e);return null})))
     user=u
     if(!r){state='off';changed();return}
     room=r;state='on'

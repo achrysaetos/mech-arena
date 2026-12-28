@@ -7,6 +7,8 @@ import {createContext, runInContext} from 'node:vm'
 import {garageBook, stock} from '../src/garage/save.js'
 import {Duel} from '../src/online/duel.js'
 import {lobby} from '../src/online/lobby.js'
+import {direct} from '../src/online/direct.js'
+import {door} from '../src/online/door.js'
 import {bundle} from './bundle.mjs'
 import {Match} from '../src/arena/match.js'
 import {Autopilot} from '../src/arena/autopilot.js'
@@ -110,19 +112,37 @@ function table({late=.05}={}){
 // A room for the lobby. Every person in it has a page, and hears the others `late` milliseconds after they spoke.
 function hotel(late=20){
   const pages=[]
-  return {pages,enter(peer,name,by=name){
+  return {pages,enter(peer,name,by=name,deaf=0){
     const page={peer,by,presence:{},calls:[],seen:new Map(),on:true,heard:null,duels:[]},wrap=(p,me)=>({peer:p.peer,by:p.by,isMe:p.by===by,sameTab:me,kind:'viewer',presence:me?page.presence:page.seen.get(p.peer)??{}})
     const tell=()=>page.heard?.()
     const room={presence:async patch=>{
       page.presence={...page.presence,...patch};for(const k in page.presence)if(page.presence[k]===null)delete page.presence[k]
       assert.ok(JSON.stringify(page.presence).length<4096)
       const text=JSON.stringify(page.presence);for(const p of pages)if(p!==page)setTimeout(()=>{p.seen.set(peer,JSON.parse(text));p.tell()},late)
-    },peers:()=>pages.map(p=>wrap(p,p===page)),connected:()=>page.on,onPeers:f=>{page.heard=f}}
+    },peers:()=>pages.map(p=>wrap(p,p===page)),connected:()=>page.on,onPeers:(f,lost)=>{page.heard=f;page.lost=lost}}
     pages.push(page);page.tell=tell
     for(const p of pages)if(p!==page)page.seen.set(p.peer,p.presence)
-    page.lobby=lobby({use:async n=>n==='room'?room:{profiles:async ids=>Object.fromEntries(ids.map(i=>[i,{name:i}]))},known,changed(){},begin:d=>page.duels.push(d)})
+    page.lobby=lobby({use:async n=>n==='room'?room:{profiles:async ids=>{if(deaf-->0)throw Error('no');return Object.fromEntries(ids.map(i=>[i,{name:i}]))}},known,changed(){},begin:d=>page.duels.push(d)})
     return page
   },leave(page){pages.splice(pages.indexOf(page),1);for(const p of pages)p.tell()}}
+}
+// Browsers that connect directly, with what Trystero and WebRTC do between them. `net.lost` is the share of messages that do not
+// arrive, and the others arrive in any order.
+function street(net={lost:0,late:20}){
+  const rooms=new Map(),all=[];let count=0
+  const lane=()=>({readyState:'connecting',bufferedAmount:0,close(){this.readyState='closed'},send(text){if(!net.cut&&random()>=net.lost)setTimeout(()=>{if(this.end.readyState==='open')this.end.onmessage?.({data:text})},random()*net.late)}})
+  function join(config,code){
+    const me={id:'p'+count++,on:{},peers:{},config},here=rooms.get(code)??rooms.set(code,new Set()).get(code)
+    all.push(me)
+    const meet=(a,b)=>{
+      const [p,q]=[lane(),lane()];p.end=q;q.end=p
+      for(const [who,other,own] of [[a,b,p],[b,a,q]]){who.peers[other.id]={connection:{createDataChannel:(name,o)=>{assert.deepEqual([o.negotiated,o.ordered,o.maxRetransmits],[true,false,0]);setTimeout(()=>{own.readyState='open';own.onopen?.()});return own}}};who.on.join?.({peerId:other.id})}
+    }
+    setTimeout(()=>{for(const other of here)net.walls?[me,other].forEach(p=>p.on.error({code:'peer-connect-failed'})):meet(me,other);here.add(me)})
+    return {onPeerJoin(f){me.on.join=f},onPeerLeave(f){me.on.leave=f},onError(f){me.on.error=f},getPeers:()=>me.peers,getSelf:async()=>({peerId:me.id}),
+      leave(){here.delete(me);for(const p of here)p.on.leave({peerId:me.id})}}
+  }
+  return {all,net,meet:o=>direct({...o,join,sockets:()=>net.deaf?{}:{a:{readyState:1}},reach:async()=>!net.offline})}
 }
 const pause=ms=>new Promise(ok=>setTimeout(ok,ms)),home=garageBook(null,known).state.fits
 const fit=(mech,more)=>({mech,...home[mech],...more})
@@ -179,6 +199,8 @@ const CASES={
     const match=new Match({entries:[seat(RIVALS[0]),seat(RIVALS[1])],seed:4,seat:0}),link=new Lockstep({id:'x',match,send(){},now:()=>0})
     for(const m of [null,1,'x',{},{i:'x'},{i:'x',b:1,n:-1,k:0,t:0,w:''},{i:'x',b:1e9,n:0,k:1e9,t:0,w:'?',l:NaN,s:'a',h:[1,[2]],e:[1]},{i:'y',b:2,n:0,k:0,t:0,w:join([pack({})])}])link.hear(m)
     assert.equal(link.theirs.length,0);assert.equal(link.known,link.mine.length)
+    // Nor can it fill the memory of this one.
+    for(let b=1;b<200;b++)link.hear({i:'x',b:1e9+b,n:0,k:0,t:0,w:'',h:Array.from({length:300},(_,i)=>[(b*300+i)*120,1])});assert.ok(link.claims.size<30,'kept '+link.claims.size)
   },
   // The fight must not lean on the sine of one browser. The code of the page runs in an engine whose functions are all a hair off.
   async engine(){
@@ -217,17 +239,48 @@ const CASES={
   silence(){
     // The other computer says nothing any more. That takes twenty seconds, and the player can count them.
     let t=table();t.arena(0);t.arena(1);t.run(4);t.run(5,[true,false]);const [a,b]=t.sides
-    assert.match(a.notice,/^No word from Sam. You win in 1\d$/);assert.ok(!a.end);t.run(16.5,[true,false]);assert.equal(a.end,'gone');assert.ok(a.walkover);a.part()
-    // It comes back too late, and learns it.
-    t.run(1,[false,true]);assert.equal(b.end,'late');assert.match(b.news,/away for too long, so Sam won/)
+    assert.match(a.notice,/^No word from Sam. You win in 1\d$/);assert.ok(!a.end);t.run(16.5,[true,false]);assert.equal(a.end,'gone');assert.ok(a.walkover)
+    // It comes back too late, and learns it, while the winner still looks at the result.
+    t.run(1);assert.equal(b.end,'late');assert.match(b.news,/away for too long, so Sam won/)
     // Gone from the room for good takes ten, and a moment does not count.
     t=table();t.arena(0);t.arena(1);t.run(4);t.gone[1]=true;t.run(6);assert.ok(!t.sides[0].end);t.gone[1]=false;t.run(3);assert.ok(!t.sides[0].end&&!t.sides[0].notice);t.gone[1]=true;t.run(10.5);assert.equal(t.sides[0].end,'gone')
+    // Whoever was away and finds the winner gone, or in another duel, has not won.
+    for(const [busy,then] of [[[true,false],t=>t.gone[0]=true],[[true,false],t=>t.shown[0].duel={i:'e'}],[[true,true],t=>t.gone[0]=true]]){
+      t=table();t.arena(0);t.arena(1);t.run(4);if(busy[1])t.on[1]=false
+      t.run(21,busy);if(busy[1])t.gone[1]=true;t.run(1,busy);assert.equal(t.sides[0].end,'gone');assert.ok(t.sides[0].walkover)
+      then(t);t.heard[1]=t.gone[0]?t.heard[1]:{...t.shown[0]};t.on[1]=true;t.run(12,[false,true]);assert.ok(t.sides[1].end&&!t.sides[1].walkover,t.sides[1].end)
+    }
+    // Whoever comes to the arena after the other one gave up has not lost anything.
+    t=table();t.arena(0);t.run(92,[true,false]);assert.equal(t.sides[0].end,'gone');assert.ok(!t.sides[0].walkover);t.arena(1);t.run(1);assert.equal(t.sides[1].news,'Sam has left.')
     // This computer is the one without a line: nobody wins here.
     t=table();t.arena(0);t.arena(1);t.run(4);t.on[0]=false;t.run(5);assert.match(t.sides[0].notice,/^Your connection is gone/);t.run(16);assert.equal(t.sides[0].end,'lost');assert.match(t.sides[0].news,/does not count/);assert.ok(!t.sides[0].walkover)
     // It is back in time.
     t=table();t.arena(0);t.arena(1);t.run(4);t.on[0]=false;t.run(5);t.on[0]=true;const at=t.sides[0].match.battle.tick;t.run(3);assert.ok(t.sides.every(d=>!d.end&&d.match.battle.tick>at+200))
     // Two fights that are not the same end without a winner.
     t=table();t.arena(0);t.arena(1);t.run(4);t.sides[0].match.battle.fighters[1].drive.pos.x+=1e-9;t.run(3);for(const d of t.sides)assert.equal(d.end,'split')
+  },
+  // Without Claude: somebody makes a link, and whoever opens it is in the same room.
+  async link(){
+    const s=street({lost:.2,late:60}),shelf=new Map(),storage={getItem:k=>shelf.get(k)??null,setItem:(k,v)=>shelf.set(k,v)}
+    const open=(href,more)=>{const w=door({claude:null,able:true,storage,place:new URL(href),meet:s.meet,...more}),duels=[];return {w,duels,lobby:lobby({use:w.use,known,changed(){},begin:d=>duels.push(d)})}}
+    const a=open('https://example.com/game/?x=1');assert.ok(!a.w.open&&!a.w.invited&&!a.w.link&&!a.w.name);await pause(50);assert.equal(a.lobby.state,'connecting');assert.equal(s.all.length,0,'nobody is told of this page before it wants that')
+    a.w.enter('  Cal\u202e   Tang ');assert.match(a.w.link,/^https:\/\/example\.com\/game\/#room=[a-z2-9]{16}$/);assert.equal(shelf.get('mech-bot.name'),'Cal Tang')
+    await pause(50);assert.equal(a.lobby.state,'on');assert.deepEqual(a.lobby.people,[]);assert.equal(s.all[0].config.password,a.w.link.slice(-16))
+    const b=open(a.w.link);assert.ok(b.w.invited&&!b.w.open);assert.equal(b.w.name,'Cal Tang','the browser remembers the name');b.w.enter('Sam');await pause(900)
+    assert.deepEqual(a.lobby.people.map(p=>p.name),['Sam']);assert.deepEqual(b.lobby.people.map(p=>p.name),['Cal Tang'])
+    // They agree although one message in five is lost and later ones overtake others.
+    const [p,q]=[a,b].map(o=>o.lobby.people[0].peer);a.lobby.ask(p,fit('kestrel'));await pause(700);assert.ok(b.lobby.people[0].waits);b.lobby.ask(q,fit('stiletto'));await pause(900)
+    const [x,y]=[a.duels[0],b.duels[0]];assert.ok(x&&y);assert.deepEqual([x.id,x.seed,x.seat],[y.id,y.seed,1-y.seat]);assert.equal(x.line.connected(),true)
+    // Nothing comes through, and this side knows whose fault that is.
+    s.net.cut=true;await pause(4500);assert.equal(x.line.connected(),true);s.net.offline=true;await pause(1500);assert.equal(x.line.connected(),false);s.net.cut=s.net.offline=false;await pause(1500);assert.equal(x.line.connected(),true)
+    // Whoever closes the page is gone at once.
+    const c=s.meet({code:a.w.link.slice(-16),name:'Kim'});(await c.use('room')).presence({game:{v:'x'}});await pause(700);assert.equal(a.lobby.people.length,2);c.close();await pause(3700);assert.equal(a.lobby.people.length,1)
+    // Why nobody comes.
+    assert.equal(a.w.trouble,null);const t=street({walls:true,lost:0,late:5}),m=t.meet({code:'x'}),n=t.meet({code:'x'});await pause(50);assert.equal(m.trouble,'blocked');m.close();n.close()
+    const u=street({deaf:true}).meet({code:'y'});assert.equal(u.trouble,null);await pause(8100);assert.equal(u.trouble,'deaf');u.close()
+    // A page from a file sends people to the site. A page of Claude has its own room, and a browser that can do neither has none.
+    const f=open('file:///home/me/game.html');f.w.enter('Fay');assert.match(f.w.link,/^https:\/\/achrysaetos\.github\.io\/mech-arena\/#room=/)
+    assert.ok(door({claude:{use:async()=>1}}).open);assert.equal(door({claude:null,able:false,place:new URL('https://example.com')}),null)
   },
   async lobby(){
     const h=hotel(),a=h.enter('a','Cal Tang'),b=h.enter('b','Samantha-Josephine van der Berg'),names=l=>l.lobby.people.map(p=>[p.name,p.short,p.waits])
@@ -246,7 +299,13 @@ const CASES={
     assert.equal(a.duels.length,2);assert.equal(b.duels.length,3);assert.match(b.lobby.duel.news,/Cal is not ready after all/);b.lobby.close()
     // A third one is not drawn in, whoever leaves is forgotten, and nobody fights another version of the game.
     const c=h.enter('c','Kim',null);await pause(120);assert.deepEqual(names(c).map(n=>n[1]),['Cal','Samantha-Jose…']);assert.equal(a.lobby.people.find(p=>p.peer==='c').name,'Someone')
-    c.lobby.ask('a',fit('longreach'));a.lobby.ask('b',fit('kestrel'));await pause(120);assert.equal(a.duels.length+c.duels.length,2);h.leave(b);await pause(300);assert.equal(a.lobby.waiting,null)
+    c.lobby.ask('a',fit('longreach'));a.lobby.ask('b',fit('kestrel'));await pause(120);assert.equal(a.duels.length+c.duels.length,2);h.leave(b);await pause(300);assert.equal(a.lobby.waiting?.peer,'b','a moment without somebody is not the end');await pause(3300);assert.equal(a.lobby.waiting,null)
+    // The room ends for this page in the middle of a duel. The duel ends with it, without a winner.
+    const d=h.enter('d','Dan'),e=h.enter('e','Eve');await pause(100);d.lobby.ask('e',fit('kestrel'));e.lobby.ask('d',fit('kestrel'));await pause(300)
+    const [duel]=d.duels;for(const o of [duel,e.duels[0]]){o.carry(new Match({entries:o.entries.map(e=>({...e,mech:mechs.find(m=>m.id===e.id)})),seed:o.seed,seat:o.seat}));o.enter()}await pause(60);duel.wait(0)
+    d.lost();assert.equal(d.lobby.state,'off');for(let i=0;i<21*60;i++)duel.wait(1/60);assert.equal(duel.end,'lost');assert.ok(!duel.walkover);h.leave(d);h.leave(e)
+    // A name that could not be looked up is asked for again.
+    const f=h.enter('f','Fay','fay',1);assert.equal(f.lobby.state,'connecting');await pause(400);assert.equal(f.lobby.people[0].name,'Someone');await pause(5300);assert.equal(f.lobby.people[0].name,'Cal Tang');h.leave(f)
     c.presence.game.v='old';a.seen.set('c',{game:{v:'old',mech:'kestrel'},want:{who:'a',n:5,mech:'kestrel'}});a.tell();a.lobby.ask('c',fit('kestrel'));await pause(60);assert.equal(a.duels.length,2)
     // What others show may be anything.
     for(const odd of [{},{game:1},{game:{v:1}},{game:{v:'x',mech:{}},want:5},{game:{v:a.presence.game.v,mech:'nobody'},want:{who:'a',n:3,mech:'nobody'}},{game:{v:a.presence.game.v},want:{who:'a',n:'1'},duel:[]}]){a.seen.set('c',odd);a.tell();a.lobby.ask('c',fit('kestrel'));await pause(5)}

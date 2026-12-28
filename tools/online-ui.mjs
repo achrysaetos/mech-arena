@@ -134,6 +134,7 @@ if(import.meta.filename===process.argv[1]){
   // Sam closes the game while Cal waits for the next one.
   await a.press('r');await reads(a,/Waiting for Sam/i);await b.gone();await a.until(()=>/Sam has closed the game/.test(document.querySelector('.gm').innerText));assert.ok(await a.page.evaluate(()=>[...document.querySelectorAll('.gm .go')].find(b=>/rematch/i.test(b.ariaLabel)).disabled))
   await a.press('Enter');await a.until(()=>/^(fit|prize)$/.test(garage.screens.screen));if((await a.state()).screen==='prize')await a.press('Enter')
-  await a.until(()=>garage.screens.screen==='fit');await reads(a,/Against\s+A friend\s+not here yet/i);log('one closes the game. At most',(await a.state()).most,'bytes a message')
+  await a.until(()=>garage.screens.screen==='fit');assert.match((await a.state()).news,/Nobody else is here yet/);assert.doesNotMatch(await a.text(),/Against\s+(SAM|A FRIEND)/i)
+  assert.ok(await a.page.evaluate(()=>![...document.querySelectorAll('.gm .go')].find(b=>/walk out/i.test(b.ariaLabel)).disabled));log('one closes the game. At most',(await a.state()).most,'bytes a message')
   await t.browser.close();assert.deepEqual(errors,[]);console.log('Online pages OK')
 }

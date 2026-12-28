@@ -104,7 +104,7 @@ function about(){
   }}
 }
 
-// act: {begin,friend,watch,inspect,back,fit(step),pick(what,id),launch,rematch,garage}. `online` is false where nobody else can be met.
+// act: {begin,friend,watch,inspect,back,fit(step),pick(what,id),launch,rematch,garage}. `online` says whether others can be met here.
 export function menu({title,act,online}){
   look();document.head.append(el('style',{},css))
   const said=el('p.gm-said',{role:'status'}),news=el('div.gm-news',{role:'status'}),root=el('div.ui.gm',{},said,news),sign=document.querySelector('#loading div')
@@ -152,11 +152,11 @@ export function menu({title,act,online}){
   const draw={
     title(){
       const h=el('h1',{'data-in':'name'}),line=el('p',{'data-in':''}),sill=el('i.gm-sill',{'data-in':'line'})
-      const link=(text,run)=>el('button.way',{type:'button',onclick:run,'data-in':''},text)
+      const link=(text,run)=>el('button.way',{type:'button',onclick:run,'data-in':''},text),friend=link('Fight a friend',act.friend)
       lay(h,title)
       return {node:el('section.gm-title',{},el('button.all',{type:'button',ariaLabel:'Enter the garage',onclick:act.begin}),wash(),h,sill,
-        el('div.gm-foot',{},line,el('p.soft',{'data-in':''},'Choose a mech, fit it out, walk it into the arena.'),el('div.ways',{},...online?[link('Fight a friend',act.friend)]:[],link('Watch a fight',act.watch),link('Inspect the mechs',act.inspect)))),
-      set(){sill.classList.toggle('busy',!!busy);reword(line,busy||(root.dataset.hand==='touch'?'Tap to enter':'Press any key'))},
+        el('div.gm-foot',{},line,el('p.soft',{'data-in':''},'Choose a mech, fit it out, walk it into the arena.'),el('div.ways',{},friend,link('Watch a fight',act.watch),link('Inspect the mechs',act.inspect)))),
+      set(){sill.classList.toggle('busy',!!busy);friend.style.display=online()?'':'none';reword(line,busy||(root.dataset.hand==='touch'?'Tap to enter':'Press any key'))},
       // Any key at all, but not the ones that move the focus, belong to the browser or turn the sound off.
       key:e=>/^(Tab|Escape|F\d+|Shift|Control|Alt|Meta|CapsLock|ContextMenu|OS|KeyM$)/.test(e.code)?null:act.begin}
     },
@@ -241,6 +241,8 @@ export function menu({title,act,online}){
         }
         for(const c of r.choices){
           const b=buttons.get(c.id),heavy=!!c.weight?.over,cross=b.querySelector('b svg')
+          // The name of a person may come after the person.
+          if(b.firstChild.firstChild.data!==c.name)b.firstChild.firstChild.data=c.name
           b.ariaPressed=String(!!c.on);b.marks.set(c);b.lastChild.textContent=c.beside??'';b.classList.toggle('heavy',heavy)
           if(cross)cross.style.display=c.beaten?'':'none'
           b.ariaLabel=[c.name,c.beside,heavy&&c.weight.over+' t too heavy',c.pro&&'good against '+now.foe,c.con&&(rival?'carries what beats your mech':'beaten by '+now.foe),c.beaten&&'beaten'].filter(Boolean).join(', ')
@@ -357,7 +359,8 @@ export function menu({title,act,online}){
   }
   setHand(desk.matches?'keys':'touch')
   addEventListener('pointerdown',e=>setHand(e.pointerType==='touch'?'touch':'keys'),true)
-  addEventListener('keydown',()=>setHand('keys'),true)
+  // The keyboard on a touch screen is no keyboard to play with.
+  addEventListener('keydown',e=>{if(e.target.tagName!=='INPUT')setHand('keys')},true)
   addEventListener('resize',()=>{area=null;view?.resize?.()})
   // After a click or a tap nothing stays marked, so Enter does again what the screen says.
   root.addEventListener('click',e=>{if(e.detail)document.activeElement?.blur()})
@@ -404,6 +407,13 @@ export function menu({title,act,online}){
       if(to?.text===noted?.text&&to?.label===noted?.label){noted=to;return}
       noted=to;news.replaceChildren(...to?[el('p',{},to.text),...to.run?[button('way',to.label,'F',()=>noted?.run(),to.label)]:[]]:[])
       if(to)for(const [i,part] of [...news.children].entries())rise(part,i*60)
+    },
+    // Asks for the name that others will see. `run` gets it.
+    ask({title,text,note,name,label,run}){
+      const box=el('input',{type:'text',value:name,maxLength:20,autocomplete:'nickname',spellcheck:false,enterKeyHint:'go'}),done=()=>{if(box.value.trim()){ask.close();run(box.value)}else box.focus()}
+      const ask=el('dialog.ui.gm.gm-ask',{ariaLabel:title},el('form',{onsubmit:e=>{e.preventDefault();done()}},el('h2.st',{},title),el('p.big',{},text),el('label',{},el('span.small.soft',{},'Your name'),box),
+        el('div.gm-foot',{},go(label,'Enter',done),button('way','Back','Esc',()=>ask.close(),'Back')),el('p.small.soft',{},note)))
+      ask.dataset.hand=root.dataset.hand;ask.addEventListener('close',()=>ask.remove());document.body.append(ask);ask.showModal();box.focus()
     },
     // Shows the choices for a place on the mech, or closes them.
     open(place){view?.open?.(place)},

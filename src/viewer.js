@@ -166,6 +166,7 @@ async function boot(){
     document.querySelector('h1 span').textContent=fight?'Arena':mech.name
     document.body.classList.toggle('garageMode',!stage)
     document.body.classList.toggle('inArena',fight)
+    garage?.friends.show({busy:fight})
     controls.enabled=!stage
     if(stage){
       auto(false);transition=null;clearTimeout(fullTimer)
@@ -213,7 +214,7 @@ async function boot(){
     setTimeout(()=>URL.revokeObjectURL(a.href),10000)
   }
   addEventListener('keydown',e=>{
-    if($('manual').open)return
+    if($('manual').open||e.target.tagName==='INPUT')return
     if(e.key==='?'&&!document.body.classList.contains('clean')){help();return}
     if(stage)return
     if(e.key.toLowerCase()==='g'){e.stopImmediatePropagation();select('pilot');return}

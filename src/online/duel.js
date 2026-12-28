@@ -24,7 +24,7 @@ export class Duel{
   //   read()  all that the other one says now, or undefined while it isn't in the room
   //   say(m)  what this one says about the duel        connected()  whether this computer is in the room
   constructor({id,seat,entries,seed,peer,token,name,line,now}){
-    Object.assign(this,{id,seat,entries,seed,peer,token,name,line,now,link:null,match:null,seen:false,cut:0,missing:0,stall:0,waited:0,end:null,walkover:false,settled:false,over:false})
+    Object.assign(this,{id,seat,entries,seed,peer,token,name,line,now,link:null,match:null,seen:false,at:NaN,lapse:null,cut:0,missing:0,stall:0,waited:0,end:null,walkover:false,settled:false,over:false})
     line.say({i:id})
   }
   // Both computers play this fight.
@@ -45,20 +45,28 @@ export class Duel{
   // Time goes by, whether the fight goes on or not.
   wait(dt){
     if(this.over)return
-    const {link,line}=this,they=line.read(),said=they?.duel,same=said?.i===this.id
+    const {link,line}=this,at=(this.now??Date.now)(),they=line.read(),said=they?.duel,same=said?.i===this.id
     this.cut=line.connected()?0:this.cut+dt;this.missing=they||this.cut?0:this.missing+dt;this.stall+=dt
+    // This side itself was away for long: its computer slept, or had no connection. The last word it had heard by then.
+    if(at-this.at>ABSENT*1000||this.cut>ABSENT)this.lapse=link?.heard
+    this.at=at
     if(same){this.seen=true;link?.hear(said)}
     if(link?.there&&!link.here)this.waited+=dt
     link?.wait(dt)
     if(this.end||link?.over)return
-    this.end=link?.counted?'late':link&&link.split!==null?'split'
+    this.end=link?.counted?this.begun?'late':'left':link&&link.split!==null?'split'
       :this.cut>PATIENCE?'lost'
       // The other one took it back before it saw that both agreed.
       :!this.seen&&they?.game&&they.want?.n!==this.token?'off'
       :link?.deserted||same&&said.q===true&&!count(said.b)||this.seen&&said&&!same?'left'
       :this.grace<=0?'gone':null
+    const alone=(this.end==='left'||this.end==='gone')&&this.begun
+    // Nothing has come since then, so the other one may well have won in the meantime.
+    if(alone&&this.lapse===link.heard)this.end='lost'
     // Whether there is a winner although one of the two is not there any more.
-    this.walkover=(this.end==='left'||this.end==='gone')&&this.begun
+    else this.walkover=alone
+    // Said at once, for the one who comes back while the winner still looks at the result.
+    if(this.end==='gone')link?.leave(true)
   }
   // Seconds until the other one counts as gone.
   get grace(){

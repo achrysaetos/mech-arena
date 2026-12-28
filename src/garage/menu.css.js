@@ -22,9 +22,20 @@ body:has(>.gm[data-screen=result])>#arenaPad,body:has(>.gm[data-screen=result])>
 .gm .wash{position:absolute;background:var(--dark);opacity:max(var(--need,0),var(--least,0));transition:opacity .5s linear}
 body.inGarage:has(>.gm[data-screen=fit]) canvas{cursor:grab}
 body.inGarage:has(>.gm[data-screen=fit]) canvas:active{cursor:grabbing}
-.gm-news{position:absolute;z-index:1;left:50%;top:var(--v);transform:translateX(-50%);display:flex;align-items:baseline;gap:1.4em;white-space:nowrap;font-size:1.25em}
+.gm-news{position:absolute;z-index:1;left:50%;top:var(--v);transform:translateX(-50%);display:flex;flex-wrap:wrap;align-items:baseline;gap:.5em 1.4em;width:max-content;max-width:calc(100vw - 2*var(--m));font-size:1.25em}
 .gm-news:not(:empty):before{content:"";position:absolute;inset:-.6em -1.1em;background:var(--shade);z-index:-1}
-.gm-news .way{color:var(--you)}
+.gm-news .way{color:var(--you);white-space:nowrap}
+.gm-news p{pointer-events:auto;user-select:text;max-width:30em;overflow-wrap:anywhere}
+/* The name of the mech stands at the left, or above on a phone held upright. */
+.gm[data-screen=fit] .gm-news{left:auto;right:calc(var(--m) + 3em);max-width:46vw;transform:none}
+@media(max-aspect-ratio:1/1){.gm[data-screen=fit] .gm-news{left:var(--m);right:var(--m);top:calc(var(--v) + 5.4em);width:auto;max-width:none}}
+.gm-ask{box-sizing:border-box;width:auto;height:auto;max-width:none;max-height:none;margin:0;padding:var(--v) var(--m);border:0;background:#07090ae6;pointer-events:auto;overflow:auto}
+.gm-ask[open]{display:grid;align-items:center}
+.gm-ask::backdrop{background:none}
+.gm-ask form{display:grid;gap:1.3em;max-width:34em}
+.gm-ask h2{font-size:min(11vw,4.2em);line-height:.9;white-space:normal}
+.gm-ask input{all:unset;box-sizing:border-box;display:block;width:100%;padding:.1em 0;border-bottom:2px solid var(--you);font-size:1.85em;font-weight:600;cursor:text}
+.gm-ask .gm-foot{display:flex;align-items:baseline;gap:2em}
 body.inArena:not(:has(>.gm[data-screen=result])) .gm-news{top:22%}
 .gm-said{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .gm .key{height:1.6em;min-width:1.6em;margin:0;font-size:max(12px,.8em);line-height:1}
