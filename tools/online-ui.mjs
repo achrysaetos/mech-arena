@@ -39,6 +39,8 @@ async function table({late=60,spread=20,lost=0,size={width:640,height:360},peopl
   const sent=async(from,presence)=>{
     if(Math.random()<line.lost)return
     await wait(line.late+Math.random()*line.spread)
+    // Nothing comes after somebody who has gone.
+    if(from.page.isClosed())return
     // The newest state is what counts, and an older one never follows it.
     from.latest=presence
     for(const s of seats)if(s!==from&&!s.page.isClosed())s.page.evaluate(([p,by,name,presence])=>window.roomHears?.(p,by,name,presence),[from.peer,from.by,from.name,presence]).catch(()=>{})
@@ -66,7 +68,7 @@ async function table({late=60,spread=20,lost=0,size={width:640,height:360},peopl
           }
         })
       },
-      until:(fn,arg,timeout=60000)=>page.waitForFunction(fn,arg,{timeout,polling:50}).catch(async e=>{throw Error(by+' waits in vain: '+JSON.stringify(await me.state()),{cause:e})}),
+      until:(fn,arg,timeout=60000)=>page.waitForFunction(fn,arg,{timeout,polling:50}).catch(async e=>{throw Error(by+' waits in vain: '+JSON.stringify([await me.state(),await me.text()]),{cause:e})}),
       state:()=>page.evaluate(()=>{const {match}=arena,o=match?.online;return {screen:garage.screens.screen,running:garage.running,phase:match?.phase,round:match?.round,tick:match?.battle.tick,winner:match?.winner,seat:match?.player,notice:o?.notice,end:o?.end,split:o?.link?.split,delay:o?.link&&o.delay,trip:o?.link?.trip,most:window.roomMost,news:document.querySelector('.gm-news').innerText}}),
       text:()=>page.evaluate(()=>document.querySelector('.gm').innerText),
       async snap(n){await page.evaluate(()=>{(garage.running?garage:arena).paint()});await page.screenshot({path:`checks/online/${n}-${by}.png`,timeout:90000})},
@@ -133,7 +135,7 @@ if(import.meta.filename===process.argv[1]){
 
   // Sam closes the game while Cal waits for the next one.
   await a.press('r');await reads(a,/Waiting for Sam/i);await b.gone();await a.until(()=>/Sam has closed the game/.test(document.querySelector('.gm').innerText));assert.ok(await a.page.evaluate(()=>[...document.querySelectorAll('.gm .go')].find(b=>/rematch/i.test(b.ariaLabel)).disabled))
-  await a.press('Enter');await a.until(()=>/^(fit|prize)$/.test(garage.screens.screen));if((await a.state()).screen==='prize')await a.press('Enter')
+  await a.press('Enter');await a.until(()=>/^(fit|prize)$/.test(garage.screens.screen));if((await a.state()).screen==='prize'){await a.press('Enter');await a.until(()=>garage.screens.screen==='walk'&&garage.state().near!==null);await a.press('e')}
   await a.until(()=>garage.screens.screen==='fit');assert.match((await a.state()).news,/Nobody else is here yet/);assert.doesNotMatch(await a.text(),/Against\s+(SAM|A FRIEND)/i)
   assert.ok(await a.page.evaluate(()=>![...document.querySelectorAll('.gm .go')].find(b=>/walk out/i.test(b.ariaLabel)).disabled));log('one closes the game. At most',(await a.state()).most,'bytes a message')
   await t.browser.close();assert.deepEqual(errors,[]);console.log('Online pages OK')
