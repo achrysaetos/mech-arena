@@ -16,6 +16,7 @@ export const BREAK={
   broken:.5,           // a part below this share of its health can be patched before it is lost
   last:3               // the countdown at the end
 }
+export const READY='ready'   // what a pilot says who does not want to wait, where a job goes by its id
 // What the crew cannot weld: gear that is loaded, and any gun but the mech's own. The frame of the core stays as it
 // is too, but the armour on it and the machinery inside can be changed.
 // The gun of the other hand needs the arm that holds it.

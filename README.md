@@ -1,6 +1,6 @@
 <h1 align="center">Mech Bot</h1>
 
-<p align="center">You steer one of five giant walking mechs and fight a rival that the computer steers.<br>The game is a single HTML file that runs in your browser.</p>
+<p align="center">You steer one of five giant walking mechs and fight the computer or a friend.<br>The game is a single HTML file that runs in your browser.</p>
 
 <p align="center"><img src="render/game/storm.webp" width="100%" alt="Stiletto 05 and Broadside 12 trade tracer fire and rockets in the rain of the second round"></p>
 
@@ -30,6 +30,17 @@ This writes `index.html`. Open that file in your browser.
 ![The title screen: the letters THE CRUCIBLE over the dark hangar, with mechs on both sides](render/game/title.jpg)
 
 The page opens on this title screen. The Crucible is the name of the arena.
+
+### Fight a friend
+
+Two people can fight each other live, each on their own computer. This works while the page is shared as a [Claude artifact](https://support.claude.com/en/articles/9547008-share-artifacts), and not in a file that you open yourself. Both of you need a Claude account and access to the artifact.
+
+1. Open the page, and have your friend open it too.
+2. Press **Fight a friend** on the title screen. Your friend's name stands under **Against**.
+3. Choose your mech and press **Walk out**. Your friend gets a line that you want to fight.
+4. The fight starts when your friend walks out too.
+
+The fight doesn't stop while a menu is open. Who leaves it loses. [src/online](src/online/README.md) explains how the two computers keep the same fight.
 
 ## A duel from start to end
 
@@ -342,6 +353,7 @@ Read [src/PARTS.md](src/PARTS.md) first. It explains how the parts fit together.
 | [src/garage](src/garage/) | Title, garage, fitting, result, and what the browser remembers |
 | [src/ui](src/ui/) | The typeface and the colors of all text on the screen |
 | [src/render](src/render/) | Lighting, shadows, haze, anti-aliasing and scanned surfaces |
+| [src/online](src/online/) | Duels between two people on two computers |
 | [src/sound](src/sound/) | Every sound, which code mixes from tones, noise and short recordings |
 | [src/speed](src/speed/) | What a frame may cost, and how to measure it |
 | [tools](tools/) | The build, the tests, and the tools that take pictures and films |
@@ -364,6 +376,7 @@ The whole `npm test` takes about three quarters of an hour, so start with the te
 | `npm test` | Run every test, most of the time on whole fights |
 | `npm run test:battle` | Check the combat rules and every item of the armory |
 | `npm run test:arena` | Check the match rules, the computer pilots and the arena page |
+| `npm run test:online` | Check duels between two people: the same fight on both sides, slow and broken lines, and two real pages |
 | `npm run test:garage` | Check the garage: choices, saves, and the way to the arena and back |
 | `npm run check -- <id>` | Run everything one mech must pass: meshes, movement, hit volumes, weapons and triangle budgets |
 | `npm run check:mesh` | Check the topology, assembly contacts and overlapping faces of Kestrel. `npm run check` does the same for any mech |

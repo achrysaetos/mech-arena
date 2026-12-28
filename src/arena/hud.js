@@ -42,13 +42,14 @@ export function hud({mechs,stills,actions}){
   const dash=cockpit({follow:id=>track(id)}),reopen=el('button.ar-reopen',{type:'button',onclick:()=>file()},'Results')
   const table=el('div.ar-table',{role:'group',ariaLabel:'Fighters. Select one to follow it.'}),feed=el('div.ar-feed',{role:'log',ariaLabel:'Fight log'})
   const tags=el('div.ar-tags',{'aria-hidden':'true'}),stage=el('div.ar-stage',{role:'status'})
+  const wait=el('p.ar-wait',{role:'status'})
   // The menu. It is a dialog, so the keys of whatever goes on behind it sleep, but it is not modal: a hand can still turn the picture.
   const lens=el('span'),way=(cls,text,letter,onclick)=>el('button.ar-way'+cls,{type:'button',onclick},text,...letter?[el('kbd',{},letter)]:[])
-  const rest=el('dialog.ar-paused',{ariaLabel:'Menu',tabIndex:-1},el('b.ar-heading',{},'Paused'),el('button.ar-go',{type:'button',onclick:()=>menu(false)},icon('play'),el('span',{},'Continue')),
-    el('div',{},way('.ar-view',lens,'V',()=>actions.camera()),way('','Controls','?',help),way('','New fight','N',()=>compose()),way('','Back to hangar','',()=>leave())))
+  const rest=el('dialog.ar-paused',{ariaLabel:'Menu',tabIndex:-1},el('b.ar-heading',{},'Paused'),el('p.ar-note'),el('button.ar-go',{type:'button',onclick:()=>menu(false)},icon('play'),el('span',{},'Continue')),
+    el('div',{},way('.ar-view',lens,'V',()=>actions.camera()),way('','Controls','?',help),way('.ar-anew','New fight','N',()=>compose()),way('','Back to hangar','',()=>leave())))
   const setup=chooser({mechs,stills,start:begin,closed})
   const record=results({stills,leave:()=>leave(),again:()=>begin({entries:match.entries.map(({mech,...e})=>e)}),anew:()=>{record.node.close();compose()},closed})
-  const root=el('div',{id:'arenaHud'},tags,dash.node,reopen,rack,table,feed,stage,rest,
+  const root=el('div',{id:'arenaHud'},tags,dash.node,reopen,rack,table,feed,stage,wait,rest,
     button('.ar-restore','restore','Show the interface (H)',()=>veil(false)),setup.node,record.node)
   document.head.append(el('style',{},css));document.body.append(root)
   // A mouse click must not leave the focus on a button, or the jump key would press it again.
@@ -70,7 +71,11 @@ export function hud({mechs,stills,actions}){
     if(handle.title!==text)handle.title=handle.ariaLabel=text
     if(rest.open===held)return
     // The focus goes to the menu itself: whoever still holds the jump key must not press a button with it.
-    if(held){rest.show();rest.focus()}else{rest.close();document.activeElement?.blur()}
+    if(held){
+      const there=match?.online
+      put(rest.querySelector('.ar-heading'),there?.live?'Menu':'Paused');put(rest.querySelector('.ar-note'),there?.live?`${there.name} fights on. Delay ${there.delay} ms.`:'')
+      rest.show();rest.focus()
+    }else{rest.close();document.activeElement?.blur()}
   }
   // Escape also takes the mouse back from the page. Some browsers send the key as well, which must not close what that has just opened.
   const flip=()=>menu(clean||!held),escape=()=>{if(clean||!held||performance.now()-opened>300)flip()}
@@ -87,7 +92,8 @@ export function hud({mechs,stills,actions}){
   const busy=()=>!!document.querySelector('dialog[open]:not(.ar-paused)')
   // The fight waits while someone chooses the next one.
   function compose(){
-    if(busy())return
+    // Whoever fights another person has to leave first.
+    if(busy()||match?.online?.live)return
     resume=!paused&&match?.phase!=='over'
     if(resume)actions.pause(true)
     veil(false);setup.open()
@@ -98,7 +104,8 @@ export function hud({mechs,stills,actions}){
     document.activeElement?.blur()
   }
   // A duel that is decided counts, even for someone who does not wait for the result.
-  function settle(){if(match?.phase==='over'&&!filed){filed=true;actions.over?.(match)}}
+  // So does one against another person, for whoever goes before the end.
+  function settle(){if((match?.phase==='over'||match?.online?.begun&&match.online.live)&&!filed){filed=true;actions.over?.(match)}}
   function leave(){settle();actions.leave()}
   function begin(next){
     settle();resume=false;mood(false)
@@ -128,7 +135,7 @@ export function hud({mechs,stills,actions}){
     full=fighters.map(f=>{const twins=fighters.filter(g=>g.name===f.name);return f.name+(twins.length>1?' '+'ABCDEFGHIJKL'[twins.indexOf(f)]:'')})
     brief=fighters.map((f,i)=>f.name===full[i]?short(f.name,f.mech):short(f.name,f.mech)+full[i].slice(f.name.length))
     root.dataset.mode=mode
-    flag(root,'playing',match.player>=0);flag(root,'over',false)
+    flag(root,'playing',match.player>=0);flag(root,'over',false);flag(root,'online',!!match.online)
     seats=fighters.map(f=>{
       const life=el('span.ar-state'),kos=el('span.ar-kos'),row=el('button.ar-row',{type:'button',title:'Follow '+full[f.id],onclick:()=>track(f.id),ariaPressed:'false'},
         el('b.ar-mark',{},f.mech.mark),el('span.ar-name',{},brief[f.id]),life,kos)
@@ -302,7 +309,7 @@ export function hud({mechs,stills,actions}){
     }
     if(clean)return
     if(stale||width!==innerWidth||height!==innerHeight)measure()
-    clock(now)
+    clock(now);put(wait,match.online?.notice??'')
     dash.update(dt,{hands,watch:id})
     // Fingers, a break or a lost mech move things, so they are measured again.
     if(dash.node.className!==layout){layout=dash.node.className;stale=true}

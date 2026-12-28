@@ -14,6 +14,8 @@ while(match.phase!=='over')match.step(playerInput)   // 120 times per second
 match.standings                                       // fighter ids, winner first
 ```
 
+Several entries can have the pilot `'player'`. Then `step()` takes a list with the input of every mech, `seat` says which one the person at this computer steers, and `match.tell(order)` is how that person speaks to the crew. That is how [two people](../online/README.md) fight each other. `match.forfeit(who)` counts out a mech that nobody steers any more.
+
 Entries without a `team` fight everyone else. Two entries make a duel. `skill` runs from 0 to 1. The page uses .35 for a rookie, .65 for a veteran and .9 for an ace.
 
 | Rule in `RULES` | Meaning |

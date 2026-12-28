@@ -1,7 +1,7 @@
 // The screen of the break between two rounds: the three jobs, the chief's line, and what the rival's
 // crew is doing. It stays at the left and the lower edge, because the picture behind it shows the work.
 import {look, el, key, ticks} from '../ui/look.js'
-import {gone, gunsOf, returns} from './crew.js'
+import {READY, gone, gunsOf, returns} from './crew.js'
 import {chief} from './chief.js'
 import {partName, plain, repair} from './names.js'
 import {broken, condition, coreLevel, coreWord} from './condition.js'
@@ -178,8 +178,8 @@ export function breakroom({root,eye}){
   const move=step=>{const can=rows.filter(r=>r.jobs.length);if(can.length)pick(rows.indexOf(can[(can.indexOf(rows[at])+step+can.length)%can.length]))}
   function act(){
     const c=mine()
-    if(c.phase==='picks'&&job())match.choose(me.id,job().id)
-    else if(c.phase==='works'||c.phase==='done')match.crew.hurry(me.id)
+    if(c.phase==='picks'&&job())match.tell(job().id)
+    else if(c.phase==='works'||c.phase==='done')match.tell(READY)
   }
   // Those who only watch look from one corner to the other.
   function turn(to=!across){

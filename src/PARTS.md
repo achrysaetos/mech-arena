@@ -2,8 +2,8 @@
 
 A fight has three stages, and a new part belongs in one or two of them.
 
-1. **Rules** decide what happens. They run without a browser, 120 times a second, in `src/combat/` and `src/arena/match.js`. The same seed and inputs always give the same fight, so use `battle.random()`, never `Math.random()`.
-2. **Hands** decide what each mech tries to do: `src/arena/autopilot.js` for the computer and `src/arena/player.js` for a person. Both return the same plain input object.
+1. **Rules** decide what happens. They run without a browser, 120 times a second, in `src/combat/` and `src/arena/match.js`. The same seed and inputs always give the same fight, so use `battle.random()`, never `Math.random()`. Two computers rely on that in an online duel.
+2. **Hands** decide what each mech tries to do: `src/arena/autopilot.js` for the computer, `src/arena/player.js` for a person, and `src/online/` for a person at another computer. All return the same plain input object.
 3. **The picture and the sound** show it. They read the state and the events, and change nothing.
 
 ## Who owns what
@@ -33,6 +33,7 @@ A fight has three stages, and a new part belongs in one or two of them.
 | Controls and display in a fight | `src/arena/player.js` | `hud.js`, `cockpit.js` |
 | Title, garage, choices, results | the setup that `arena.start({entries,seed})` takes | `src/garage/`, `src/ui/`, and `card.js` until they land |
 | Computer pilots | `src/arena/autopilot.js`, `corners.js`, `feet.js`, `gunnery.js`, `paths.js`, `pilots/` | |
+| Duels between two people | `src/online/`, `src/exact.js` | the hangar in `src/garage/garage.js`, one line in `hud.js` |
 | Sound | | `src/sound/`, a layer |
 | Mechs | `src/mechs/<id>/mech.js` | `src/mechs/<id>/` |
 | Frame rate and loading | nothing may change a result | any file, by agreement with its owner |

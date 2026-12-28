@@ -13,7 +13,7 @@ import {TIMESTEP} from '../mech/drive.js'
 import {grounds, stations} from './grounds.js'
 import {Autopilot} from './autopilot.js'
 import {outfit, supply} from './supply.js'
-import {Crew, BREAK} from './crew.js'
+import {Crew, BREAK, READY} from './crew.js'
 import {Ledger} from './ledger.js'
 import {prizeOf} from './prize.js'
 
@@ -37,7 +37,8 @@ const stand=({forward,side,steer,jump,boost,aim,target})=>({forward,side,steer,j
 
 export class Match{
   // entries: [{mech, loadout?, team?, name?, pilot?, call?, loan?}]. `loadout` is what it wears, see src/armory/README.md. `call` is the gun that this pilot asks the crane for, see supply.js. pilot is 'player' or Autopilot options such as {skill:.7}.
-  constructor({entries,ground=grounds[0],seed=1,rules={}}){
+  // `seat` is the person at this computer, where several people play. The rules never look at it.
+  constructor({entries,ground=grounds[0],seed=1,rules={},seat}){
     const teams=entries.map((e,i)=>e.team??i),mode=modeOf(teams)
     this.rules={...RULES,...rules};this.mode=mode;this.ground=ground;this.seed=seed;this.entries=entries
     // Shuffle who starts where, or the same neighbours would meet first in every brawl.
@@ -54,13 +55,13 @@ export class Match{
     this.battle=new Battle({seed,arena:{radius:ground.radius,solids:ground.solids,wall:ground.wall},toughness:this.rules.toughness[mode],parts:this.rules.parts[mode],
       fighters:entries.map((e,i)=>({mech:mechs[i],name:e.name,team:teams[i],...place[i]}))})
     this.pilots=this.battle.fighters.map((f,i)=>entries[i].pilot==='player'?null:new Autopilot(this,i,{seed:seed*31+i,...entries[i].pilot}))
+    this.player=seat??this.pilots.indexOf(null)
     this.supply=supply(this)
     this.phase='ready';this.clock=this.rules.countdown;this.ring=ground.radius;this.winner=undefined
     this.round=1;this.fought=0;this.crew=null;this.prize=null;this.ledger=new Ledger(this.battle)
     this.tally=this.battle.fighters.map(()=>({dealt:0,downs:0,fired:0,landed:0,downAt:null,place:null,last:null,unarmed:0}))
     this.fallen=[];this.landed=new Set();this.salvos=new Map()
   }
-  get player(){return this.pilots.indexOf(null)}
   // Still standing first, by remaining core. Then the others, last to fall first.
   get standings(){
     const {fighters}=this.battle
@@ -70,16 +71,26 @@ export class Match{
   hold(phase,clock=0){this.phase=phase;this.clock=clock;this.events.push({type:'phase',phase,round:this.round,time:this.battle.time})}
   // The job that a pilot wants from its crew, by the id of one of crew.corners[who].jobs.
   choose(who,id){return !!this.crew?.choose(who,id)}
-  // Advance one tick. `player` is the input of the human pilot, in the vocabulary of the battle.
+  // What the person in the seat tells the crew: the id of a job, or READY. Over the network it has to reach both
+  // computers in the same tick, so `carry` takes it there, see src/online/lockstep.js.
+  tell(order){this.carry?this.carry(order):this.order(this.player,order)}
+  order(who,order){order===READY?this.crew?.hurry(who):this.choose(who,order)}
+  // Nobody steers this mech any more. The next tick counts it out, whatever the phase is.
+  forfeit(who){this.absent=who}
+  // Advance one tick. `player` is the input of the human pilot, in the vocabulary of the battle, or a list with one for every mech.
   step(player={}){
     const dt=TIMESTEP,{battle,rules}=this,live=this.phase==='fight'||this.phase==='overtime',late=this.phase==='bell'
     const inputs=this.pilots.map((p,i)=>{
       if(!live&&!late)return {}
-      const input=p?battle.fighters[i].alive?p.step():{}:player
+      const input=p?battle.fighters[i].alive?p.step():{}:Array.isArray(player)?player[i]:player
       return late?stand(input):input
     })
     if(live)this.supply.step()
     this.events=battle.step(inputs)
+    if(this.absent!==undefined&&this.phase!=='over'){
+      if(!live&&!late)this.fight()
+      this.finish(battle.fighters[this.absent],'count',Infinity);this.absent=undefined
+    }
     for(const p of this.pilots)if(p?.news){battle.emit('plan',{who:p.id,...p.news});p.news=null}
     if(live){
       this.fought+=dt

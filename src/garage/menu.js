@@ -56,6 +56,7 @@ const drawn=(box,d)=>{const t=document.createElement('template');t.innerHTML=`<s
 const rule=()=>el('i.rule',{'data-in':'line'}),wash=(where='')=>el('i.wash'+where)
 const button=(spec,text,k,run,...more)=>el('button.'+spec,{type:'button',ariaLabel:text,'aria-keyshortcuts':k,onclick:run,'data-in':''},key(k),...more)
 const go=(text,k,run,kind='')=>button('go.st'+kind,text,k,run,text)
+const relabel=(b,text)=>{if(b.ariaLabel!==text){b.ariaLabel=text;b.lastChild.textContent=text}}
 const heading=()=>el('h2.name.st',{'data-in':'name'})
 const fire=kind=>dispatchEvent(new CustomEvent('garage',{detail:{type:'ui',kind}}))
 // A small arrow under a sheet that goes on below its edge.
@@ -103,14 +104,15 @@ function about(){
   }}
 }
 
-// act: {begin,watch,inspect,back,fit(step),pick(what,id),launch,rematch,garage}
-export function menu({title,act}){
+// act: {begin,friend,watch,inspect,back,fit(step),pick(what,id),launch,rematch,garage}. `online` is false where nobody else can be met.
+export function menu({title,act,online}){
   look();document.head.append(el('style',{},css))
-  const said=el('p.gm-said',{role:'status'}),root=el('div.ui.gm',{},said),sign=document.querySelector('#loading div')
+  const said=el('p.gm-said',{role:'status'}),news=el('div.gm-news',{role:'status'}),root=el('div.ui.gm',{},said,news),sign=document.querySelector('#loading div')
   document.body.append(root)
   // `way` is where the next mech comes from. `trace` is where the last name stood, for the one that follows it.
   let screen=null,view=null,busy=' ',way=null,trace=null,area=null,watch=0
   const needs={}
+  let noted=null           // what stands in `news`
   const step=n=>{way=n;act.fit(n);way=null}
 
   function enter({node,name}){
@@ -153,7 +155,7 @@ export function menu({title,act}){
       const link=(text,run)=>el('button.way',{type:'button',onclick:run,'data-in':''},text)
       lay(h,title)
       return {node:el('section.gm-title',{},el('button.all',{type:'button',ariaLabel:'Enter the garage',onclick:act.begin}),wash(),h,sill,
-        el('div.gm-foot',{},line,el('p.soft',{'data-in':''},'Choose a mech, fit it out, walk it into the arena.'),el('div.ways',{},link('Watch a fight',act.watch),link('Inspect the mechs',act.inspect)))),
+        el('div.gm-foot',{},line,el('p.soft',{'data-in':''},'Choose a mech, fit it out, walk it into the arena.'),el('div.ways',{},...online?[link('Fight a friend',act.friend)]:[],link('Watch a fight',act.watch),link('Inspect the mechs',act.inspect)))),
       set(){sill.classList.toggle('busy',!!busy);reword(line,busy||(root.dataset.hand==='touch'?'Tap to enter':'Press any key'))},
       // Any key at all, but not the ones that move the focus, belong to the browser or turn the sound off.
       key:e=>/^(Tab|Escape|F\d+|Shift|Control|Alt|Meta|CapsLock|ContextMenu|OS|KeyM$)/.test(e.code)?null:act.begin}
@@ -186,7 +188,8 @@ export function menu({title,act}){
       let now=null,place=null,made='',buttons=new Map(),trial=null
       const out=go('Walk out','Enter',act.launch)
       const turn=(name,k,n,d,...text)=>button('way.step.small',name,k,()=>step(n),drawn('12 24',d),...text)
-      const steps=el('div.steps',{},turn('Previous mech','A',-1,'M10 2 2 12l8 10'),turn('Next mech','D',1,'m2 2 8 10-8 10',el('span',{},'Other mechs')),button('way.small','Back','Esc',act.back,'Back'))
+      const home=button('way.small','Back','Esc',act.back,'Back')
+      const steps=el('div.steps',{},turn('Previous mech','A',-1,'M10 2 2 12l8 10'),turn('Next mech','D',1,'m2 2 8 10-8 10',el('span',{},'Other mechs')),home)
       for(const b of steps.children)b.querySelector('svg')?.classList.add('chev')
       const sheet=el('div.gm-sheet',{},list),foot=el('div.gm-foot',{},fold(sheet),out,steps)
       const side=el('div.side',{},wash(),wash('.top'),h,el('div.gm-top',{},line,load.node),sheet,foot),node=el('section.gm-fit',{},side)
@@ -278,7 +281,7 @@ export function menu({title,act}){
           lay(h,s.mech.name,first?null:way??1);reword(line,s.mech.line);places(s)
           if(place&&!row())close()
           fill();trial=trial&&of(trial.id);if(trial?.on)trial=null;tell()
-          out.disabled=!!s.weight.over
+          out.disabled=!!s.weight.over||s.gate.off;relabel(out,s.gate.text);node.classList.toggle('waits',s.gate.waits);relabel(home,s.gate.waits?'Stop waiting':'Back')
           if(said.dataset.of!==s.mech.id)said.textContent=s.mech.name+'. '+s.mech.line
           said.dataset.of=s.mech.id
         },
@@ -297,7 +300,7 @@ export function menu({title,act}){
           return {ArrowUp:go(-1),ArrowDown:go(1),KeyW:go(-1),KeyS:go(1),KeyA:()=>step(-1),KeyD:()=>step(1),
             ArrowLeft:()=>mine?small.matches?close():mark(b):marked||step(-1),ArrowRight:()=>mine||at===out?null:marked?at.click():place?enterList():step(1),
             Enter:act.launch,NumpadEnter:act.launch,Space:()=>{},
-            Escape:mine&&!small.matches?()=>{mark(b);fire('back')}:place?()=>{close();if(!small.matches)document.activeElement.blur()}:marked?()=>{at.blur();fire('back')}:act.back}[e.code]
+            Escape:now.gate.waits?act.back:mine&&!small.matches?()=>{mark(b);fire('back')}:place?()=>{close();if(!small.matches)document.activeElement.blur()}:marked?()=>{at.blur();fire('back')}:act.back}[e.code]
         }}
     },
     result(r){
@@ -313,12 +316,13 @@ export function menu({title,act}){
       }
       table.append(el('span.small.soft',{'data-in':''},'Damaged'),...r.broken.map(text=>el('p.small',{'data-in':'',style:'margin-bottom:.8em'},text[0].toUpperCase()+text.slice(1))))
       const fact=(label,text)=>[el('span.small.soft',{'data-in':''},label),el('span',{'data-in':'',style:'grid-column:2/4'},text)]
-      table.append(...fact('Time',Math.floor(r.seconds/60)+':'+String(r.seconds%60).padStart(2,'0')),...fact('Record',`${r.record.won} won, ${r.record.lost} lost`))
+      table.append(...fact('Time',Math.floor(r.seconds/60)+':'+String(r.seconds%60).padStart(2,'0')),...r.between?fact('Between you',r.between):[],...fact('Record',`${r.record.won} won, ${r.record.lost} lost`))
       const gain=r.gun?[el('div.gm-gain',{},rule(),el('p.small.soft',{'data-in':'',style:'margin-top:.6em'},'You keep the'),el('h3.st.you',{'data-in':''},r.gun.name),...r.gun.lines.map((t,i)=>el(i?'p.soft':'p',{'data-in':''},t)))]:[]
       said.textContent=`${r.title}. ${r.line}`
-      const sheet=el('div.gm-sheet',{},el('p.big',{'data-in':''},r.line),table,...gain)
-      return {node:el('section.gm-result.side',{},wash(),wash('.top'),h,sheet,el('div.gm-foot',{},fold(sheet),go('Rematch','R',act.rematch,'.second'),go('Back to hangar','Enter',act.garage))),
-        key:e=>({KeyR:act.rematch,Enter:act.garage,NumpadEnter:act.garage}[e.code])}
+      const word=el('span.you'),sheet=el('div.gm-sheet',{},el('p.big',{'data-in':''},r.line+' ',word),table,...gain),anew=go('Rematch','R',act.rematch,'.second')
+      return {node:el('section.gm-result.side',{},wash(),wash('.top'),h,sheet,el('div.gm-foot',{},fold(sheet),anew,go('Back to hangar','Enter',act.garage))),
+        set({again}){relabel(anew,again.text);anew.disabled=again.off;if(word.textContent!==again.note)said.textContent=word.textContent=again.note},
+        key:e=>({KeyR:anew.disabled?null:act.rematch,Enter:act.garage,NumpadEnter:act.garage}[e.code])}
     },
     prize(gun){
       const p=plate(gun.name,['Yours. Ask the crane for it in your next fight.'],go('Go on','Enter',act.back))
@@ -395,12 +399,19 @@ export function menu({title,act}){
       if(text)sign.textContent=text;else sign.parentNode.classList.add('plain')
       if(screen==='title')view.set()
     },
+    // One line about somebody else, at the upper edge: {text, label?, run?}. The F key does what its button does.
+    note(to){
+      if(to?.text===noted?.text&&to?.label===noted?.label){noted=to;return}
+      noted=to;news.replaceChildren(...to?[el('p',{},to.text),...to.run?[button('way',to.label,'F',()=>noted?.run(),to.label)]:[]]:[])
+      if(to)for(const [i,part] of [...news.children].entries())rise(part,i*60)
+    },
     // Shows the choices for a place on the mech, or closes them.
     open(place){view?.open?.(place)},
     // The part of the picture that no text covers, as shares of the screen: left, top, right, bottom.
     free:()=>area??=view?.free?.()??[0,0,1,1],
     key(e){
       if(!view)return false
+      if(e.code==='KeyF'&&noted?.run){noted.run();return true}
       const at=document.activeElement,run=/^(Enter|NumpadEnter|Space)$/.test(e.code)&&root.contains(at)&&at.matches('button')?()=>at.click():view.key?.(e)
       run?.();return !!run
     }}

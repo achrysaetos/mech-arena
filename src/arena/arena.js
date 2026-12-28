@@ -23,6 +23,7 @@ import {broken} from './condition.js'
 import {layers} from './layers.js'
 import {stage} from '../scenes/stage.js'
 import {DUSK} from '../render/lights.js'
+import {pulse} from '../online/pulse.js'
 
 const clamp=T.MathUtils.clamp,ASIDE=1000
 export function createArena({scene,r,canvas,pipeline,software,mechs,select,over}){
@@ -31,7 +32,7 @@ export function createArena({scene,r,canvas,pipeline,software,mechs,select,over}
   const panel=hud({mechs,stills,actions:{start:next=>{over?.(null);start(next)},leave:()=>select('garage'),over,pause:on=>{suspend(on);hands.rest(on)},camera:()=>{hands.look();look()},follow:id=>{eye.follow(eye.followed===id?null:id);look()}}})
   const front=glass(),steady=watch({r,pipeline,canvas,software}),thin=thinner()
   const {classList}=document.body,sign=document.querySelector('#loading div'),made=new Set()
-  let raised=null,place=null,fx=null,extras=[],scenes=null,match=null,cast=[],setup=null,running=false,paused=false,loading=false,request=0,last=0,awake=0,ticks=ticker(),drawn=0,lapse=0,before=null
+  let raised=null,place=null,fx=null,extras=[],scenes=null,match=null,cast=[],setup=null,running=false,paused=false,loading=false,quiet=null,request=0,last=0,awake=0,ticks=ticker(),drawn=0,lapse=0,before=null
 
   // Everyone, or six copies while there is no real line-up.
   const open=()=>({entries:Array.from({length:mechs.length<3?6:mechs.length},(_,i)=>({id:mechs[i%mechs.length].id}))})
@@ -73,13 +74,18 @@ export function createArena({scene,r,canvas,pipeline,software,mechs,select,over}
     extras.push(scenes=stage({root,place,fx,eye,ground:grounds[0],software,pipeline}))
     prepare()
   })()
-  // setup: {entries:[{id, team?, pilot?}], seed?}. pilot is 'player' or Autopilot options.
+  // The duel with a person at another computer, see src/online/duel.js. It cannot stand still, whatever this side does.
+  const online=()=>setup?.online,apart=()=>paused&&!online()?.live
+  function hangUp(){online()?.part();quiet?.();quiet=null}
+  // setup: {entries:[{id, team?, pilot?}], seed?, seat?, online?}. pilot is 'player' or Autopilot options.
   async function start(next=setup||open()){
     if(loading)return
+    if(next.online!==online())hangUp()
     loading=true;setup=next
     await raise()
-    const plan={entries:next.entries.map(e=>({...e,mech:mechs.find(m=>m.id===e.id),loan:gunNamed(e.call,mechs)})),ground:grounds[0],seed:next.seed??Math.floor(Math.random()*2**31)}
+    const plan={entries:next.entries.map(e=>({...e,mech:mechs.find(m=>m.id===e.id),loan:gunNamed(e.call,mechs)})),ground:grounds[0],seed:next.seed??Math.floor(Math.random()*2**31),seat:next.seat}
     const fight=new Match(plan),first=next.entrance&&fight.mode==='duel'&&!scenes.calm()?new Match(plan):null
+    next.online?.carry(fight)
     // They go after the new ones have been drawn, or three.js would drop the shaders and compile them again.
     const old=cast
     cast=[]
@@ -96,6 +102,7 @@ export function createArena({scene,r,canvas,pipeline,software,mechs,select,over}
     if(running)for(const {view} of cast)if(!stills.has(view.mech.id))still(view)
     steady.close(match);loading=false
     for(const c of old)root.remove(c.view.root,c.wake.root)
+    if(next.online&&!next.online.over)quiet=pulse(()=>{if(document.hidden&&running&&!loading&&!apart()){const now=performance.now();advance(clamp((now-last)/1000,0,.25));last=now}})
     mount(first??fight)
     // The entrance is played in a match of its own, so the fight that follows starts untouched.
     if(first)scenes.play('entrance',{entries:next.entries,short:next.short},()=>mount(fight))
@@ -136,10 +143,13 @@ export function createArena({scene,r,canvas,pipeline,software,mechs,select,over}
   }
   // Move the fight on by dt seconds of real time. The camera may slow the fight down for a knockout.
   function advance(dt){
-    const world=dt*eye.pace
+    const world=dt*eye.pace,line=online()
     drawn+=dt;lapse+=world
-    for(let n=ticks(world);n>0;n--){
-      const input=match.player<0?undefined:hands.input(match)
+    if(line&&!attend(line,dt))return
+    for(let n=ticks(world*(line?.live&&match.online?line.link.pace:1));n>0;n--){
+      const mine=()=>match.player<0?undefined:hands.input(match),input=match.online?match.online.next(mine):mine()
+      // The other computer is not there yet.
+      if(input===null)break
       for(const e of scenes.on?scenes.step(hands.trigger()):[...match.step(input),...scenes.crews.said()]){
         for(const c of cast)c.body.event(e,match)
         fx.event(e,match);eye.event(e,match);panel.event(e,match);front.event(e)
@@ -153,6 +163,16 @@ export function createArena({scene,r,canvas,pipeline,software,mechs,select,over}
     place.update(dt,match,world)
     for(const l of extras)l.update?.(world,match,dt)
     if(!scenes.on&&match.phase==='over'&&!match.shown&&filmed())close()
+  }
+  // Hears the other computer. False once there is no fight any more.
+  function attend(line,dt){
+    if(dt&&match.online&&!line.link.here)line.enter()
+    line.wait(dt)
+    if(line.awaited&&scenes.name==='entrance')scenes.skip()
+    if(!line.end||line.settled)return true
+    line.settled=true
+    if(line.walkover){match.forfeit(1-line.seat);return true}
+    select('garage');return false
   }
   // The end of a duel: the finishing blow, the rival's gun, and the winner behind the result.
   function close(){
@@ -179,26 +199,30 @@ export function createArena({scene,r,canvas,pipeline,software,mechs,select,over}
     request=0
     if(!running||loading)return
     // Asked for first, so that a mistake in one picture does not stop the fight for good.
-    if(!paused||now<awake)request=requestAnimationFrame(frame)
+    if(!apart()||now<awake)request=requestAnimationFrame(frame)
     const gone=last?clamp((now-last)/1000,0,.1):0
-    if(paused)eye.update(gone,match,hands)
+    if(apart())eye.update(gone,match,hands)
     else{steady.start(last&&now-last,match);advance(gone)}
+    if(!running)return
     last=now
     paint()
-    if(!paused)steady.end(match)
+    if(!apart())steady.end(match)
   }
   // While the fight is paused the camera still follows the hand, and rests when the hand does.
   function look(){
-    if(!running||!paused||loading)return
+    if(!running||!apart()||loading)return
     awake=performance.now()+1200
     if(!request){last=0;request=requestAnimationFrame(frame)}
   }
   for(const type of ['pointerdown','pointermove','wheel'])canvas.addEventListener(type,e=>{if(type!=='pointermove'||e.buttons)look()},{passive:true})
   function suspend(value){
     paused=value;last=0
-    for(const l of extras)l.enable?.(running&&!paused)
+    for(const l of extras)l.enable?.(running&&!apart())
     if(!running||loading)return
-    if(paused){hands.free();paint()}
+    // The other person fights on, so here only the hands rest.
+    if(online()?.live)hands.rest(paused)
+    if(paused)hands.free()
+    if(apart())paint()
     else request||=requestAnimationFrame(frame)
   }
   // `next` starts that fight. Without it the last one goes on.
@@ -209,11 +233,11 @@ export function createArena({scene,r,canvas,pipeline,software,mechs,select,over}
       before={background:scene.background,fog:scene.fog}
       pipeline.pilot(true);classList.remove('light')
       Object.assign(pipeline.settings,{mode:'final',occlusion:1,light:false,shadow:true,bloom:.42})
-      if(match&&!loading&&!next)enter()
-      else await start(next)
+      if(match&&!loading&&!next&&!online())enter()
+      else await start(next??(online()?open():undefined))
     }else{
       cancelAnimationFrame(request);request=0
-      scenes?.stop()
+      hangUp();scenes?.stop()
       eye.enable(false);hands.enable(false);panel.show(false);front.show(false);classList.add('ready')
       for(const l of extras)l.enable?.(false)
       if(before)Object.assign(scene,before)
@@ -221,7 +245,7 @@ export function createArena({scene,r,canvas,pipeline,software,mechs,select,over}
     }
   }
   const mode={switchOn,suspend,raise,start,advance,paint,
-    resize(){if(running&&paused&&!loading)paint()},
+    resize(){if(running&&apart()&&!loading)paint()},
     get running(){return running},get paused(){return paused},get match(){return match},get cast(){return cast},get place(){return place},eye,hands,steady,thin,get scenes(){return scenes},get scene(){return scenes?.state??null},skip:()=>scenes?.skip(),close,
     state:()=>({running,paused,phase:match?.phase,clock:match?.clock,tick:match?.battle.tick,winner:match?.winner,watch:eye.watch,...match?.battle.snapshot()})}
   if(new URLSearchParams(location.search).has('verify')){window.arena=mode;window.speed=bench({mode,r,pipeline,canvas})}

@@ -42,6 +42,13 @@ export function flown({speed,drop,lob},d,h=0){
   const part=v=>v*hypot(v,z)+z*z*Math.asinh(v/z)
   return (part(y)-part(end))/2/drop
 }
+// Movement as seen from the eye becomes movement as the legs understand it, and the body turns to the aim. `yaw` is where
+// the eye looks, and `foe` the enemy that it is locked on, or null.
+export function course({drive,mech:{chassis:c}},foe,{yaw,aim,forward,side}){
+  const {pos}=drive,rel=wrap(yaw-drive.yaw)
+  const near=hypot(aim.x-pos.x,aim.z-pos.z)<c.radius*2,at=near&&foe?foe.drive.pos:aim,to=near&&!foe?yaw:atan2(at.x-pos.x,at.z-pos.z)
+  return {forward:forward*cos(rel)-side*sin(rel),side:forward*sin(rel)+side*cos(rel),steer:clamp(wrap(to-drive.yaw)*3.4/c.turn,-1,1)}
+}
 const ray=new Vector3(),to=new Vector3(),spot=new Vector3(),side=new Vector3(),start=new Vector3()
 
 export class Sight{
@@ -251,10 +258,5 @@ export class Sight{
     this.aim.addScaledVector(this.drift,HOLD*(1-exp(-t/HOLD))*smoothstep(this.solved,0,1)*(homes(spec)?.4:1))
     this.aim.y=max(.3,this.aim.y)
   }
-  // Movement as seen from the eye becomes movement as the legs understand it, and the body turns to the aim.
-  steer({forward=0,side:across=0}){
-    const {drive,mech:{chassis:c}}=this.f,{pos}=drive,rel=wrap(this.yaw-drive.yaw)
-    const near=hypot(this.aim.x-pos.x,this.aim.z-pos.z)<c.radius*2,at=near&&this.foe?this.foe.drive.pos:this.aim,to=near&&!this.foe?this.yaw:atan2(at.x-pos.x,at.z-pos.z)
-    return {forward:forward*cos(rel)-across*sin(rel),side:forward*sin(rel)+across*cos(rel),steer:clamp(wrap(to-drive.yaw)*3.4/c.turn,-1,1)}
-  }
+  steer({forward=0,side=0}){return course(this.f,this.foe,{yaw:this.yaw,aim:this.aim,forward,side})}
 }

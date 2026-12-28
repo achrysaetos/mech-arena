@@ -65,9 +65,15 @@ export function garageBook(storage,known){
 // What arena.start() takes.
 export const seat=rival=>({id:rival.mech,name:rival.name,pilot:{...rival},loadout:rival.loadout,call:rival.call,rival:rival.id})
 // A mech that carries too much goes out as its class comes.
+const person=(mech,{loadout,call})=>({id:mech.id,pilot:'player',loadout:weigh(mech,loadout).over?{}:loadout,call})
 export function setupOf({mech:id,rival,fits},{mechs,rivals}){
-  const {loadout,call}=fits[id],{over}=weigh(mechs.find(m=>m.id===id),loadout)
-  return {entrance:true,entries:[{id,pilot:'player',loadout:over?{}:loadout,call},seat(rivals.find(r=>r.id===rival))]}
+  return {entrance:true,entries:[person(mechs.find(m=>m.id===id),fits[id]),seat(rivals.find(r=>r.id===rival))]}
+}
+// What somebody says over the network that they walk out with, as an entry. It passes the same checks as what is stored,
+// but whoever says it may have won any gun. Null if there is no such mech.
+export function visitor(raw,known){
+  const mech=known.mechs.find(m=>m.id===raw?.mech)
+  return mech?person(mech,fit(raw,mech,Object.values(known.guns).filter(g=>g.home).map(g=>g.id),known)):null
 }
 
 const kmh=n=>Math.round(n*3.6),tenth=n=>Math.round(n*10)/10
@@ -82,8 +88,12 @@ const kmh=n=>Math.round(n*3.6),tenth=n=>Math.round(n*10)/10
 //   choices  {id,name,beside,on,text,lists,pro,con,weight,speed}. `lists` are [title,'you' or 'foe',[{text,hit}]], and
 //            `hit` marks what is true of the rival. `pro` and `con` say that something in the first or second list is.
 //            `weight` and `speed` are what the mech would have with it. An empty slot is the choice without an id
-export function sheetOf({mech:id,rival,fits,won,beaten},known){
-  const {mechs,guns,rivals}=known,mech=mechs.find(m=>m.id===id),{loadout,call}=fits[id],foe=rivals.find(r=>r.id===rival),worn=mech.wear(loadout),other=mechs.find(m=>m.id===foe.mech).wear(foe.loadout)
+// `people` are those who can be fought over the network, as {id,name,mech,beside,text,short}, and `guest` the id of the
+// one that is chosen, or null. Nobody learns before the fight what another person's mech carries, so it is judged bare.
+const BARE={left:null,shoulders:null,back:null,hip:null,armor:null}
+export function sheetOf({mech:id,rival,fits,won,beaten},known,{people=[],guest=null}={}){
+  const {mechs,guns,rivals}=known,mech=mechs.find(m=>m.id===id),{loadout,call}=fits[id],him=people.find(p=>p.id===guest),foe=him??rivals.find(r=>r.id===rival),worn=mech.wear(loadout)
+  const other=(mechs.find(m=>m.id===foe.mech)??mech).wear(him?BARE:foe.loadout)
   const sum=own=>{const {tonnes,limit,over,pace}=weigh(mech,own);return {tonnes,limit,over:over?tenth(tonnes-limit):0,speed:kmh(mech.chassis.boost*pace/weigh(mech,{}).pace),parts:SLOTS.map(slot=>({slot,mass:cargo({slot:own[slot]})})).filter(p=>p.mass)}}
   const {speed,...weight}=sum(loadout),triggers={...TRIGGERS,...mech.armory.triggers}
   const judged=({good,cost})=>{const lists=[['Good against','you',phrases(good,other,worn)],['Beaten by','foe',phrases(cost,other,worn)]],[pro,con]=lists.map(([,,all])=>all.some(p=>p.hit));return {lists,pro,con}}
@@ -100,9 +110,10 @@ export function sheetOf({mech:id,rival,fits,won,beaten},known){
   // What a rival carries, and which of it is made for your mech.
   const pilots=rivals.map(({id:r,name,mech:m,line,loadout:own})=>{
     const his=mechs.find(x=>x.id===m).wear(own),gear=[...new Set(Object.values(his.loadout).filter(Boolean))].map(i=>({text:ITEMS[i].name,hit:phrases(ITEMS[i].good,worn,his).some(p=>p.hit)}))
-    return {id:r,name,beside:his.name,on:r===rival,beaten:beaten.includes(r),con:gear.some(g=>g.hit),text:line,lists:[['Carries','foe',gear]]}
+    return {id:r,name,beside:his.name,on:!him&&r===rival,beaten:beaten.includes(r),con:gear.some(g=>g.hit),text:line,lists:[['Carries','foe',gear]]}
   })
-  return {mech:{id,name:mech.name,line:mech.blurb},foe:foe.name,weight,speed,rows:[...rows,
+  const others=people.map(({id:p,name,beside,text})=>({id:p,name,beside,on:p===guest,text,lists:[]}))
+  return {mech:{id,name:mech.name,line:mech.blurb},foe:him?.short??foe.name,weight,speed,rows:[...rows,
     {id:'crane',name:'Crane brings',value:guns[call].name,mass:0,fixed:null,input:null,choices:offered},
-    {id:'rival',name:'Against',value:foe.name,mass:0,fixed:null,input:null,choices:pilots}]}
+    {id:'rival',name:'Against',value:foe.name,mass:0,fixed:null,input:null,choices:[...others,...pilots]}]}
 }
