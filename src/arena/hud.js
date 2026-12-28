@@ -29,7 +29,7 @@ function crown({volumes}){
 const doing=f=>f.alive&&coreLevel(f)?coreWord(f):''
 
 export function hud({mechs,stills,actions}){
-  let match=null,shown=false,clean=false,paused=false,held=false,watch=null,last=null,resume=false
+  let match=null,there=null,shown=false,clean=false,paused=false,held=false,watch=null,last=null,resume=false
   let full=[],brief=[],sides=[],seats=[],order=[],ranks=[],filed=false
   let sorted=0,labelled=0,falls=-1,ended=0,opened=0,staged=false,digit=0,call=null,width=0,height=0,ceiling=0,words=0,stale=true,layout=''
   const queue=[],view=new Matrix4(),spot={x:0,y:0,w:0},taken=[],panels=[]
@@ -72,7 +72,6 @@ export function hud({mechs,stills,actions}){
     if(rest.open===held)return
     // The focus goes to the menu itself: whoever still holds the jump key must not press a button with it.
     if(held){
-      const there=match?.online
       put(rest.querySelector('.ar-heading'),there?.live?'Menu':'Paused');put(rest.querySelector('.ar-note'),there?.live?`${there.name} fights on. Delay ${there.delay} ms.`:'')
       rest.show();rest.focus()
     }else{rest.close();document.activeElement?.blur()}
@@ -93,7 +92,7 @@ export function hud({mechs,stills,actions}){
   // The fight waits while someone chooses the next one.
   function compose(){
     // Whoever fights another person has to leave first.
-    if(busy()||match?.online?.live)return
+    if(busy()||there?.live)return
     resume=!paused&&match?.phase!=='over'
     if(resume)actions.pause(true)
     veil(false);setup.open()
@@ -128,14 +127,15 @@ export function hud({mechs,stills,actions}){
   // Sides have fixed colours.
   const toneOf=f=>f&&match.mode!=='brawl'?'ab'[sides.indexOf(f.team)]:'good'
 
-  function reset(next){
-    match=next
+  // `duel` is the one with a person at another computer, also while its entrance plays.
+  function reset(next,duel=null){
+    match=next;there=duel
     const {fighters}=match.battle,{mode}=match
     sides=[...new Set(fighters.map(f=>f.team))]
     full=fighters.map(f=>{const twins=fighters.filter(g=>g.name===f.name);return f.name+(twins.length>1?' '+'ABCDEFGHIJKL'[twins.indexOf(f)]:'')})
     brief=fighters.map((f,i)=>f.name===full[i]?short(f.name,f.mech):short(f.name,f.mech)+full[i].slice(f.name.length))
     root.dataset.mode=mode
-    flag(root,'playing',match.player>=0);flag(root,'over',false);flag(root,'online',!!match.online)
+    flag(root,'playing',match.player>=0);flag(root,'over',false);flag(root,'online',!!there)
     seats=fighters.map(f=>{
       const life=el('span.ar-state'),kos=el('span.ar-kos'),row=el('button.ar-row',{type:'button',title:'Follow '+full[f.id],onclick:()=>track(f.id),ariaPressed:'false'},
         el('b.ar-mark',{},f.mech.mark),el('span.ar-name',{},brief[f.id]),life,kos)

@@ -119,7 +119,7 @@ export function createArena({scene,r,canvas,pipeline,software,mechs,select,over}
       if(body)body.fighter=fighter
       return {fighter,view,wake,body:body??new Body(fighter,view,wake,fx)}
     })
-    fx.reset();eye.reset(match);hands.reset(match);panel.reset(match);front.reset(match);steady.reset(match)
+    fx.reset();eye.reset(match);hands.reset(match);panel.reset(match,online());front.reset(match);steady.reset(match)
     thin.reset(cast.map(({view,body})=>({view,skin:()=>body.hull.shell})))
     // Whoever is beaten here goes down in the finish.
     if(filmed()&&!scenes.calm())for(const f of match.battle.fighters)f.drive.spared=true
@@ -163,6 +163,8 @@ export function createArena({scene,r,canvas,pipeline,software,mechs,select,over}
     place.update(dt,match,world)
     for(const l of extras)l.update?.(world,match,dt)
     if(!scenes.on&&match.phase==='over'&&!match.shown&&filmed())close()
+    // The menu does not stop a fight against another person, but it would stop what comes after it.
+    if(line&&paused&&!line.live)panel.menu(false)
   }
   // Hears the other computer. False once there is no fight any more.
   function attend(line,dt){
@@ -173,6 +175,8 @@ export function createArena({scene,r,canvas,pipeline,software,mechs,select,over}
     if(!line.end||line.settled)return true
     line.settled=true
     if(line.walkover){match.forfeit(1-line.seat);return true}
+    // Whoever was away and counted out has lost.
+    if(line.end==='late')over?.(match)
     select('garage');return false
   }
   // The end of a duel: the finishing blow, the rival's gun, and the winner behind the result.

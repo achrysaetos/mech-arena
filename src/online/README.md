@@ -1,12 +1,20 @@
 # Two people, one duel
 
-Two people on two computers can fight a duel against each other. This folder brings them together and keeps their two fights the same. It needs no server of its own.
+Two people on two computers can fight a duel against each other. This folder brings them together and keeps their two fights the same. The game has no server of its own, costs nothing to run and asks nobody for an account.
 
 ## Where it works
 
-The page can meet others only as a [Claude artifact](https://support.claude.com/en/articles/9547008-share-artifacts) that declares two capabilities: `room`, which shows everybody a few fields of everybody else, and `user` with the scope `profile`, which gives the names. `claude.use()` hands them to the page. A page that is opened from a file has neither. It then hides everything about other people.
+There are two ways to meet. Both give the rest of the game the same thing: a room that shows everybody a few fields of everybody else.
 
-Both people need a Claude account and access to the artifact. The room holds everybody who has the page open.
+**By link, in any browser.** One person asks for a link and sends it. The link ends in `#room=` and sixteen random letters, and whoever opens it is in the same room. [Trystero](https://trystero.dev) introduces the two browsers to each other over public [Nostr](https://nostr.com) relays, which others run and which cost nothing. The code encrypts what the relays pass on, so they can't read it. From then on the browsers talk directly over WebRTC. Until somebody asks for a link or opens one, the page connects to nobody.
+
+- **They see each other's IP address.** Every direct connection works that way. The game says so before it connects.
+- **Some networks refuse.** Between some pairs of networks, such as strict company networks, a direct connection is impossible. Published estimates lie between 10% and 25% of all pairs. The game then says so. Only a server in between would help, and that needs an account with somebody.
+- **A page that you open from a file** can use this way too. Its links lead to the public page, because a friend can't open your file.
+
+**In a [Claude artifact](https://support.claude.com/en/articles/9547008-share-artifacts).** An artifact may not connect to anything else, but it can declare two capabilities: `room`, and `user` with the scope `profile`, which gives the names. `claude.use()` hands them to the page. Both people need a Claude account and access to the artifact. The room holds everybody who has the page open.
+
+People from the two ways can't meet each other.
 
 ## How it works
 
@@ -37,6 +45,8 @@ A win counts in the record like any other, and it can win a gun.
 
 | File | Purpose |
 | --- | --- |
+| [door.js](door.js) | Which of the two ways this page has, the link and the name |
+| [direct.js](direct.js) | The room between browsers that connect directly |
 | [lobby.js](lobby.js) | Who is here, and how two people agree on a duel |
 | [duel.js](duel.js) | One duel from the agreement to its end: who counts as gone, and what the player should know |
 | [lockstep.js](lockstep.js) | One fight on two computers |
@@ -49,4 +59,5 @@ A win counts in the record like any other, and it can win a gun.
 node tools/online-test.mjs            # the rules, on lines that are slow, lose messages or break
 node tools/online-test.mjs good cut   # only these cases
 npm run page && node tools/online-ui.mjs    # two real pages, with a room that the test plays
+node tools/online-link.mjs            # two real pages that meet over a link, with relays that the test plays
 ```

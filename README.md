@@ -33,14 +33,16 @@ The page opens on this title screen. The Crucible is the name of the arena.
 
 ### Fight a friend
 
-Two people can fight each other live, each on their own computer. This works while the page is shared as a [Claude artifact](https://support.claude.com/en/articles/9547008-share-artifacts), and not in a file that you open yourself. Both of you need a Claude account and access to the artifact.
+Two people can fight each other live, each on their own computer. It is free, and nobody needs an account.
 
-1. Open the page, and have your friend open it too.
-2. Press **Fight a friend** on the title screen. Your friend's name stands under **Against**.
-3. Choose your mech and press **Walk out**. Your friend gets a line that you want to fight.
+1. Press **Fight a friend** on the title screen and type the name that your friend should see.
+2. Press **Copy the link for a friend** and send the link. Your friend opens it in any browser with WebGL 2.
+3. As soon as your friend's name stands under **Against**, choose your mech and press **Walk out**. Your friend gets a line that you want to fight.
 4. The fight starts when your friend walks out too.
 
-The fight doesn't stop while a menu is open. Who leaves it loses. [src/online](src/online/README.md) explains how the two computers keep the same fight.
+The fight doesn't stop while a menu is open. Who leaves it loses.
+
+The two browsers connect directly, so you and your friend can see each other's IP address. Some networks don't allow such a connection. If you can't meet, try another one, such as a phone hotspot. [src/online](src/online/README.md) explains how it works.
 
 ## A duel from start to end
 

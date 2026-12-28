@@ -23,6 +23,7 @@ const NAP=60                            // beats that a page in the background s
 const HEART=.1,ASLEEP=1                 // seconds between messages while nothing happens, and once the result stands
 const PULL=.01,PULLED=.08,EVEN=2        // how a computer that is ahead waits for the other: share of its speed for each tick, at most, and ticks that are fine
 export const CHECK=120                  // ticks from one comparison of the two fights to the next
+const SHOWN=3                           // how many of them a message holds
 const STILL=Object.freeze([{},{}])
 
 const f64=new Float64Array(1),u32=new Uint32Array(f64.buffer)
@@ -103,7 +104,7 @@ export class Lockstep{
     const from=min(this.known,this.mine.length)
     this.sent=this.clock
     this.send({i:this.id,b:++this.number,g:this.here,q:this.left,x:this.struck,n:from,w:join(this.mine.slice(from)),k:this.theirs.length,t:this.tick,l:Math.round(this.ahead*10)/10,s:min(9,...this.early),
-      h:[...this.checks].slice(-3),c:Math.round(this.now()),e:this.echo&&[this.echo.c,Math.round(this.now()-this.echo.at)]})
+      h:[...this.checks].slice(-SHOWN),c:Math.round(this.now()),e:this.echo&&[this.echo.c,Math.round(this.now()-this.echo.at)]})
   }
   // The person leaves, or the fight is over and done with. The other side can still finish what it has. `struck` says
   // that the other one has been counted out, for not answering.
@@ -122,7 +123,7 @@ export class Lockstep{
     if(m.x===true)this.counted=true
     if(Number.isFinite(m.c))this.echo={c:m.c,at:this.now()}
     if(Array.isArray(m.e)&&m.e.every(Number.isFinite)){const trip=this.now()-m.e[0]-m.e[1];if(trip>=0&&trip<1e4)this.trip=this.trip===null?trip:this.trip+(trip-this.trip)*.1}
-    if(Array.isArray(m.h))for(const c of m.h)if(Array.isArray(c)&&count(c[0])){this.claims.set(c[0],c[1]);this.compare(c[0])}
+    if(Array.isArray(m.h))for(const c of m.h.slice(0,SHOWN))if(Array.isArray(c)&&count(c[0])&&c[0]<this.tick+20*CHECK){this.claims.set(c[0],c[1]);this.compare(c[0])}
   }
   adjust(early){
     if(this.away)return

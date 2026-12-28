@@ -41,9 +41,11 @@ export function parse(text,known){
 export function garageBook(storage,known){
   const read=()=>{try{return storage?.getItem(KEY)}catch{return null}}
   const book={state:parse(read(),known),
-    // Every change goes through here, so what is stored has always passed the same checks.
+    // Every change goes through here, so what is stored has always passed the same checks. The game may be open in a second
+    // window, and what somebody won there stays won.
     change(part){
-      book.state=parse(JSON.stringify({...book.state,...part}),known)
+      const text=read(),{won,beaten,record}=text?parse(text,known):book.state
+      book.state=parse(JSON.stringify({...book.state,won,beaten,record,...part}),known)
       try{storage?.setItem(KEY,JSON.stringify(book.state))}catch{}
       return book.state
     },
@@ -54,7 +56,7 @@ export function garageBook(storage,known){
     ask(call){return book.set({call})},
     // The end of a duel. Returns the gun that is new on the wall, or null.
     settle({won,rival,prize}){
-      const s=book.state,gun=won&&prize&&has(known.guns,prize)&&known.guns[prize].home!==null&&!s.won.includes(prize)?prize:null
+      const s=book.change({}),gun=won&&prize&&has(known.guns,prize)&&known.guns[prize].home!==null&&!s.won.includes(prize)?prize:null
       book.change({won:gun?[...s.won,gun]:s.won,beaten:won&&rival?[...s.beaten,rival]:s.beaten,
         record:{won:s.record.won+(won===true),lost:s.record.lost+(won===false)}})
       return gun
