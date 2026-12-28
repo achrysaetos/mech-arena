@@ -26,8 +26,9 @@ body.inGarage:has(>.gm[data-screen=fit]) canvas:active{cursor:grabbing}
 .gm-news:not(:empty):before{content:"";position:absolute;inset:-.6em -1.1em;background:var(--shade);z-index:-1}
 .gm-news .way{color:var(--you);white-space:nowrap}
 .gm-news p{pointer-events:auto;user-select:text;max-width:30em;overflow-wrap:anywhere}
-/* The name of the mech stands at the left. */
-@media(max-width:1279px) and (min-aspect-ratio:1/1){.gm[data-screen=fit] .gm-news{left:auto;right:calc(var(--m) + 3em);max-width:46vw;transform:none}}
+/* The name of the mech stands at the left, or above on a phone held upright. */
+.gm[data-screen=fit] .gm-news{left:auto;right:calc(var(--m) + 3em);max-width:46vw;transform:none}
+@media(max-aspect-ratio:1/1){.gm[data-screen=fit] .gm-news{left:var(--m);right:var(--m);top:calc(var(--v) + 5.4em);width:auto;max-width:none}}
 .gm-ask{box-sizing:border-box;width:auto;height:auto;max-width:none;max-height:none;margin:0;padding:var(--v) var(--m);border:0;background:#07090ae6;pointer-events:auto;overflow:auto}
 .gm-ask[open]{display:grid;align-items:center}
 .gm-ask::backdrop{background:none}

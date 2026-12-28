@@ -1,6 +1,8 @@
 <h1 align="center">Mech Bot</h1>
 
-<p align="center">You steer one of five giant walking mechs and fight the computer or a friend.<br>The game is a single HTML file that runs in your browser.</p>
+<p align="center">You steer one of five giant walking mechs and fight the computer or a friend.<br>The game runs in your browser.</p>
+
+<p align="center"><b><a href="https://achrysaetos.github.io/mech-arena/">Play it now</a></b></p>
 
 <p align="center"><img src="render/game/storm.webp" width="100%" alt="Stiletto 05 and Broadside 12 trade tracer fire and rockets in the rain of the second round"></p>
 
@@ -14,7 +16,9 @@ Code in Three.js builds the mechs and the arena while the page loads, so the gam
 
 ## Play
 
-The quickest way is to download one file. Open [docs/index.html](docs/index.html) on GitHub, press **Download raw file**, and open the file in a browser with WebGL 2. It works offline.
+Open **[achrysaetos.github.io/mech-arena](https://achrysaetos.github.io/mech-arena/)** in a browser with WebGL 2. The whole game is one page of 11 MB.
+
+To play offline, open [docs/index.html](docs/index.html) on GitHub, press **Download raw file**, and open the file in your browser.
 
 To build the page from the newest code, you need Git and Node.js 22 or newer.
 
