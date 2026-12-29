@@ -1,15 +1,15 @@
-// How this page reaches other people: the room that Claude gives it, or one that people enter with a link. Null where a
-// browser can do neither.
-import {codeIn, direct, newCode} from './direct.js'
+// How this page reaches other people: the room that Claude gives it, or one on the server of the game, which people enter
+// with a link.
+import {codeIn, newCode, relay} from './relay.js'
 
 const SITE='https://achrysaetos.github.io/mech-arena/'   // where the link leads if this page was opened from a file
+const SERVER='wss://mech-arena-rooms.calt26dev.workers.dev' // the rooms, see server/README.md
 const NAME='mech-bot.name',ROOM='mech-bot.room',LONG=20
 const clean=text=>String(text??'').replace(/[\p{C}\p{Z}\s]+/gu,' ').trim().slice(0,LONG).trim()
 
 // `storage` lasts, and `session` ends with the tab. Either can be null, where the browser keeps nothing.
-export function door({claude=globalThis.claude,storage,session,place=globalThis.location,able=!!globalThis.RTCPeerConnection,meet=direct}={}){
+export function door({claude=globalThis.claude,storage,session,place=globalThis.location,meet=relay}={}){
   if(claude?.use)return {open:true,link:null,trouble:null,use:name=>claude.use(name)}
-  if(!able)return null
   const home=/^https?:$/.test(place.protocol)?place.origin+place.pathname:SITE,read=(from,key)=>{try{return from?.getItem(key)??null}catch{return null}},keep=(to,key,value)=>{try{to?.setItem(key,value)}catch{}}
   let code=codeIn(place.hash),room=null,enter
   const inside=new Promise(ok=>{enter=ok})
@@ -26,7 +26,7 @@ export function door({claude=globalThis.claude,storage,session,place=globalThis.
       if(room)return
       this.name=clean(name);code??=newCode()
       keep(storage,NAME,this.name);keep(session,ROOM,code)
-      room=meet({code,name:this.name,home});enter()
+      room=meet({server:SERVER,code,name:this.name});enter()
     }
   }
 }

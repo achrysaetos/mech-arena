@@ -65,7 +65,7 @@ export function lobby({use,known,changed,begin}){
     if(!entries[1-seat])return
     entries[1-seat].name=them.short;last=them.want.n
     duel=new Duel({id:a+'.'+b,seat,entries,seed:(a^Math.imul(b,0x9e3779b1))>>>1,peer:them.peer,token:them.want.n,name:them.short,line:{
-      read:()=>room?.peers().find(p=>p.peer===them.peer)?.presence,say:m=>say({duel:m}),connected:()=>!!room?.connected(),moved:()=>room?.moved?.()}})
+      read:()=>room?.peers().find(p=>p.peer===them.peer)?.presence,say:m=>say({duel:m}),connected:()=>!!room?.connected()}})
     duel.key=them.key
     begin(duel)
   }

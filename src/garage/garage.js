@@ -16,7 +16,7 @@ import {launch as compile, launched, warm} from '../speed/warm.js'
 import {thinner} from '../speed/thin.js'
 import {lobby} from '../online/lobby.js'
 import {door} from '../online/door.js'
-import {codeIn} from '../online/direct.js'
+import {codeIn} from '../online/relay.js'
 
 export const TITLE='The Crucible'
 const {clamp,damp,lerp}=T.MathUtils,D=Math.PI/180,V=(...a)=>new T.Vector3(...a)
@@ -44,7 +44,7 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
   const keys=new Set()
   // Whoever else has this page open. `guest` is the one that you want to fight, or null, and `hoping` says that you wait for
   // somebody to come. Until then you can walk out against a computer pilot as always.
-  const way=door({storage:shelf('localStorage'),session:shelf('sessionStorage')}),friends=lobby({use:way?.use,known,changed:meet,begin})
+  const way=door({storage:shelf('localStorage'),session:shelf('sessionStorage')}),friends=lobby({use:way.use,known,changed:meet,begin})
   let guest=null,hoping=false,wished=false
   let place=null,hooks=null,crew=[],building=null,built=false,running=false,paused=false,request=0,last=0,clock=0,shake=0
 
@@ -274,15 +274,14 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
   // Without Claude people meet through a link, and see the name that each of them gives.
   function invite(){
     screens.ask({title:way.invited?'A friend waits':'Fight a friend',name:way.name,label:way.invited?'Come in':'Get the link',run:come,
-      text:way.invited?'Somebody sent you this link to fight you.':'You get a link to send. Whoever opens it meets you here, without an account.',
-      note:'The two of you connect directly, so your computers see each other’s IP address.'})
+      text:way.invited?'Somebody sent you this link to fight you.':'You get a link to send. Whoever opens it meets you here, without an account.'})
   }
   function come(name){
     way.enter(name);try{history.replaceState(null,'',way.hash)}catch{}
     act.friend()
   }
   // Another invitation in the address of a page that is open already.
-  addEventListener('hashchange',()=>{if(way&&codeIn(location.hash)&&location.hash!==way.hash)location.reload()})
+  addEventListener('hashchange',()=>{if(codeIn(location.hash)&&location.hash!==way.hash)location.reload()})
   async function copy(){
     const {link}=way
     if(matchMedia('(hover:none)').matches&&navigator.share){navigator.share({title:TITLE,url:link}).catch(()=>{});return}
@@ -290,14 +289,14 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
     Object.assign(news,{text:done?'Copied. Now send it to your friend.':link,till:performance.now()+(done?3:30)*1000});notice()
   }
   // What stands there while nobody else does.
-  const TROUBLE={blocked:'Somebody tried to come, but your two computers could not connect. Try another network, such as a phone hotspot.',deaf:'This network does not let you meet others. Trying again.'}
+  const TROUBLE={full:'There is no place left in this room. Load the page without the link to open another one.',deaf:'The game server does not answer. Trying again.'}
   const alone=()=>way.link?{text:TROUBLE[way.trouble]??'Nobody else is here yet.',label:'Copy the link for a friend',run:copy}
     :{text:'Nobody else is here yet. Invite a friend with the Share button of this page.'}
   // The one that you want to fight, if that person is still here.
   const person=()=>friends.people.find(p=>p.peer===guest)??null
   const mine=()=>({mech:book.state.mech,...book.state.fits[book.state.mech]})
   const bout=duel=>({entrance:true,online:duel,seat:duel.seat,seed:duel.seed,entries:duel.entries})
-  const met=new Map(),news={text:'',till:0};let against=-1,soon=0
+  const met=new Map(),news={text:'',till:0};let against=-1,soon=0,told=false
   // The people that the list of rivals begins with.
   function crowd(){
     if(friends.state==='off')return {}
@@ -315,7 +314,10 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
   // Somebody has come or gone, or wants something else.
   function meet(){
     const {duel,people,waiting}=friends,time=performance.now()
-    if(friends.state==='off'){guest=null;hoping=false}
+    if(friends.state==='off'){
+      guest=null;hoping=false
+      if(!told&&way.link&&TROUBLE[way.trouble]&&ready()){told=true;Object.assign(news,{text:TROUBLE[way.trouble],till:time+60000})}
+    }
     else if(guest&&!person()||hoping&&people.length&&running&&phase==='fit'){if(hoping)news.till=0;guest=people[0]?.peer??null;hoping=!guest}
     if(ready())for(const p of people)if(!met.has(p.peer))met.set(p.peer,time+GREET*1000)
     if(duel?.news&&running){
@@ -334,16 +336,16 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
   // The button for another fight under the result.
   function rematch(){
     const them=score.with&&friends.people.find(p=>p.peer===score.with),wait=friends.waiting
-    return {text:wait?`Waiting for ${wait.short}`:'Rematch',off:!!score.with&&!them,note:!score.with?'':!them?`${score.name} has closed the game.`:them.waits&&!wait?`${score.name} wants a rematch.`:''}
+    return {text:wait?`Waiting for ${wait.short}`:'Rematch',off:!!score.with&&!them,note:!score.with?'':!them?TROUBLE[way.trouble]??`${score.name} has closed the game.`:them.waits&&!wait?`${score.name} wants a rematch.`:''}
   }
   // One line over everything about the others.
   function notice(){
     clearTimeout(soon)
-    const time=performance.now(),here=friends.people.filter(p=>!p.old&&p.peer!==score.with),calls=here.find(p=>p.waits),comes=here.find(p=>met.get(p.peer)>time)
+    const time=performance.now(),here=friends.people.filter(p=>!p.old&&p.peer!==score.with),calls=here.find(p=>p.waits&&p.peer!==friends.waiting?.peer),comes=here.find(p=>met.get(p.peer)>time)
     const free=running&&phase!=='launch'||screens.screen==='result',fight=p=>({label:'Fight '+p.short,run:()=>accept(p.peer)}),set=p=>running&&phase==='fit'&&guest===p.peer
     const till=Math.min(...[news.till,...comes?[met.get(comes.peer)]:[]].filter(t=>t>time))
     const line=news.till>time?{text:news.text}
-      :friends.waiting||friends.duel?.live?null
+      :friends.duel?.live||friends.waiting&&!calls?null
       :calls?set(calls)?{text:`${calls.short} is ready and waits for you.`}:{text:`${calls.short} wants to fight you.`,...free&&fight(calls)}
       :comes&&!set(comes)?{text:`${comes.short} is here.`,...free&&fight(comes)}
       :hoping&&running&&phase==='fit'?alone():null
@@ -360,7 +362,7 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
   const shout=text=>{if(document.hidden){titled??=document.title;document.title=text}}
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&titled!==null){document.title=titled;titled=null}})
   function accept(peer){
-    met.set(peer,0);guest=peer;hoping=false
+    friends.withdraw();met.set(peer,0);guest=peer;hoping=false
     if(!ready()){wished=true;notice();return}
     tell('ui',{kind:'pick'})
     running?fit(phase==='walk'?me.near??index():index()):select('garage')
@@ -605,9 +607,8 @@ export function createGarage({scene,r,canvas,pipeline,software,mechs:all,select,
     if(!building){
       phase='title';blend=1;screens.show('title')
       building=build()
-      // Whoever only loads the page again goes straight back in. Everybody else is told first what a connection means.
-      if(way?.invited)way.back&&way.name?come(way.name):invite()
-      else if(!way&&codeIn(location.hash)){Object.assign(news,{text:'Somebody sent you a link to fight you, but this browser does not allow direct connections. Try another one.',till:performance.now()+60000});notice()}
+      // Whoever only loads the page again goes straight back in.
+      if(way.invited)way.back&&way.name?come(way.name):invite()
       return
     }
     dress(true);place.door(0);for(const c of crew)c.life.home()

@@ -23,9 +23,8 @@ export class Duel{
   // `token` is what the other one said when both agreed. `line` leads to the other computer:
   //   read()  all that the other one says now, or undefined while it isn't in the room
   //   say(m)  what this one says about the duel        connected()  whether this computer is in the room
-  //   moved() how often this computer has changed its network, where the line knows it
   constructor({id,seat,entries,seed,peer,token,name,line,now}){
-    Object.assign(this,{id,seat,entries,seed,peer,token,name,line,now,link:null,match:null,seen:false,at:NaN,lapse:null,moved:line.moved?.(),cut:0,missing:0,stall:0,waited:0,end:null,walkover:false,settled:false,over:false})
+    Object.assign(this,{id,seat,entries,seed,peer,token,name,line,now,link:null,match:null,seen:false,at:NaN,lapse:null,cut:0,missing:0,stall:0,waited:0,end:null,walkover:false,settled:false,over:false})
     line.say({i:id})
   }
   // Both computers play this fight.
@@ -46,18 +45,20 @@ export class Duel{
   // Time goes by, whether the fight goes on or not.
   wait(dt){
     if(this.over)return
-    const {link,line}=this,at=(this.now??Date.now)(),they=line.read(),said=they?.duel,same=said?.i===this.id,moved=line.moved?.()
+    const {link,line}=this,at=(this.now??Date.now)(),they=line.read(),said=they?.duel,same=said?.i===this.id
     this.cut=line.connected()?0:this.cut+dt;this.missing=they||this.cut?0:this.missing+dt;this.stall+=dt
-    // The silence may be the fault of this side: its computer slept, had no connection or went over to another network.
+    // The silence may be the fault of this side: its computer slept or had no connection, for long enough to be given up.
     // The last word it had heard by then.
-    if(at-this.at>ABSENT*1000||this.cut||moved!==this.moved)this.lapse=link?.heard
-    this.at=at;this.moved=moved
+    if(at-this.at>ABSENT*1000||this.cut&&link?.quiet>ABSENT)this.lapse=link?.heard
+    this.at=at
     if(same){this.seen=true;link?.hear(said)}
     if(link?.there&&!link.here)this.waited+=dt
     link?.wait(dt)
     if(this.end||link?.over)return
     // Only a side that was away can have been counted out. Otherwise the other one just says so, and has left.
     this.end=link?.counted?this.begun&&(this.lapse!==null||this.stall>ABSENT)?'late':'left':link&&link.split!==null?'split'
+      // Both were away, and the other one came back to an empty fight.
+      :link?.voided&&this.lapse!==null?'lost'
       :this.cut>PATIENCE?'lost'
       // The other one took it back before it saw that both agreed.
       :!this.seen&&they?.game&&they.want?.n!==this.token?'off'
@@ -96,6 +97,6 @@ export class Duel{
   part(){
     if(this.over)return
     this.over=true
-    this.link?this.link.leave(this.end==='gone'):this.line.say({i:this.id,q:true})
+    this.link?this.link.leave(this.end==='gone',this.end==='lost'):this.line.say({i:this.id,q:true})
   }
 }

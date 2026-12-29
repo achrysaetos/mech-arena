@@ -52,7 +52,7 @@ if(!only){
   // Two pages only fight each other if they hold the same code, see src/online/lobby.js.
   const code=text.replace('__VERSION__',createHash('sha256').update(text).digest('hex').slice(0,10))
   // What the page holds of others, and the text that has to go with it.
-  const others=Object.entries({'Three.js':'node_modules/three/LICENSE','Trystero':'node_modules/trystero/LICENSE','noble-secp256k1':'node_modules/@noble/secp256k1/LICENSE','Barlow Condensed':'src/ui/barlow-condensed-LICENSE.txt'})
+  const others=Object.entries({'Three.js':'node_modules/three/LICENSE','Barlow Condensed':'src/ui/barlow-condensed-LICENSE.txt'})
   const licences=others.map(([name,file])=>name+'\n'+readFileSync(file,'utf8').trim().replaceAll('--','==')).join('\n\n')
   const html=readFileSync('src/page.html','utf8').replace('/* HUD */',()=>readFileSync('src/hud.css','utf8')).replace('</head>',()=> '<!-- '+licences+'\n-->\n</head>')
     .replace('<!--CODE-->',()=>code.replace(/<\/script/gi,'<\\/script'))

@@ -140,8 +140,6 @@ function log10(x){
   return abs(v-n)<1e-9&&pow(10,n)===+x?n:v
 }
 function pow(x,n){
-  // tools/bundle.mjs sends every ** here, and Trystero raises whole numbers of any length.
-  if(typeof x==='bigint')return x**n
   x=+x;n=+n
   if(n===2)return x*x
   if(n!==n)return n
