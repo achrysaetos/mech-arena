@@ -2,8 +2,8 @@
 // with a link.
 import {codeIn, newCode, relay} from './relay.js'
 
-const SITE='https://achrysaetos.github.io/mech-arena/'   // where the link leads if this page was opened from a file
-const SERVER='wss://mech-arena-rooms.calt26dev.workers.dev' // the rooms, see server/README.md
+const SITE='https://mech-arena.calt26dev.workers.dev/' // where the link leads if this page was opened from a file
+const SERVER='wss://'+new URL(SITE).host               // the rooms are at the same address, see server/README.md
 const NAME='mech-bot.name',ROOM='mech-bot.room',LONG=20
 const clean=text=>String(text??'').replace(/[\p{C}\p{Z}\s]+/gu,' ').trim().slice(0,LONG).trim()
 

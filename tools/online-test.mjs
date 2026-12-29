@@ -293,14 +293,14 @@ const CASES={
     const tab=keeper(new Map()),d=open('https://example.com/',{session:tab});d.w.enter('Dan');assert.ok(open(d.w.link,{session:tab}).w.back);assert.ok(!open(d.w.link).w.back)
     const none=door({claude:null,storage:null,session:null,place:new URL('https://example.com'),meet});none.enter('Eve');assert.ok(none.link)
     // A page from a file sends people to the site, and a page of Claude has its own room.
-    const f=open('file:///home/me/game.html');f.w.enter('Fay');assert.match(f.w.link,/^https:\/\/achrysaetos\.github\.io\/mech-arena\/#room=/)
+    const f=open('file:///home/me/game.html');f.w.enter('Fay');assert.match(f.w.link,/^https:\/\/mech-arena\.calt26dev\.workers\.dev\/#room=/)
     assert.ok(door({claude:{use:async()=>1}}).open)
   },
   // What the server lets in, and what it does with those who misbehave.
   async server(){
     const c=cloud({late:2}),code='a'.repeat(16),key=n=>n.repeat(24),url=(k,r=code)=>`wss://x/room/${r}?key=${k}`,up={upgrade:'websocket',origin:'https://achrysaetos.github.io'}
-    for(const [address,headers,status] of [['wss://x/',{},200],['wss://x/room/abc?key='+key('a'),up,404],[url('short'),up,404],['wss://x/room/'+code,up,404],[url(key('a')),{},426],[url(key('a')),{...up,origin:'https://example.com'},403],[url(key('a')),{upgrade:'websocket'},403],
-      [url(key('a')),{...up,origin:'https://achrysaetos.github.io.example.com'},403],[url(key('0')),up,101]])assert.equal((await c.ask(address,headers)).status,status,address+JSON.stringify(headers))
+    for(const [address,headers,status] of [['wss://x/',{},404],['wss://x/room/abc?key='+key('a'),up,404],[url('short'),up,404],['wss://x/room/'+code,up,404],[url(key('a')),{},426],[url(key('a')),{...up,origin:'https://example.com'},403],[url(key('a')),{upgrade:'websocket'},403],
+      [url(key('a')),{...up,origin:'https://achrysaetos.github.io.example.com'},403],[url(key('0')),{...up,origin:'https://x'},101],[url(key('0')),{...up,origin:'http://x'},403],[url(key('0')),up,101]])assert.equal((await c.ask(address,headers)).status,status,address+JSON.stringify(headers))
     c.rooms.clear()
     const come=async(k,r)=>{const s=new c.Socket(url(k,r)),got=[];s.onmessage=e=>got.push(e.data);s.onclose=e=>{s.code=e.code};for(let i=0;i<100&&!got.length;i++)await pause(20);await pause(20);return Object.assign(s,{got,you:got[0]&&JSON.parse(got[0]).you})}
     const a=await come(key('a')),b=await come(key('b')),x=await come(key('a'),'b'.repeat(16));assert.match(a.you,/^[0-9a-f]{12}$/);assert.deepEqual(JSON.parse(b.got[0]).here,[a.you]);assert.deepEqual(JSON.parse(a.got[1]),{in:b.you})

@@ -13,7 +13,7 @@ const home=`http://localhost:${site.address().port}/`,browser=await launch()
 
 // The server of the game. The test plays it, or passes everything on to one that runs somewhere.
 const real=process.argv[2],played=cloud(),lines=new Map()
-const line=url=>real?new WebSocket(url.replace(/^wss:\/\/[^/]+/,real),{headers:{origin:'https://achrysaetos.github.io'}}):new played.Socket(url)
+const line=url=>real?new WebSocket(url.replace(/^wss:\/\/[^/]+/,real),{headers:{origin:real.replace(/^ws/,'http')}}):new played.Socket(url)
 function server(socket){
   const out=line(socket.url());lines.set(socket,out)
   out.onmessage=e=>socket.send(e.data);out.onclose=e=>{lines.delete(socket);socket.close({code:e.code===1006?1011:e.code})}

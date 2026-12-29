@@ -1,4 +1,4 @@
-// The rooms in which two people meet for a duel. Runs on Cloudflare, see README.md. src/online/relay.js is the other end.
+// The rooms in which two people meet for a duel. Runs on Cloudflare beside the page, see README.md. src/online/relay.js is the other end.
 //
 // A room passes on what each person in it shows to all the others. It understands none of it, stores none of it and
 // writes no log. What a room says to a page:
@@ -12,16 +12,16 @@ const SWEEP=60000,SILENT=90000          // milliseconds between two looks for li
                                         // A tab that has been hidden for long only gets to ping once a minute
 const ROOM=/^\/room\/([a-z0-9]{16})$/,KEY=/^[a-z0-9]{24}$/
 
-// Pages of other sites must not use the rooms. A page that was opened from a file has no site.
+// Pages of other sites must not use the rooms, except the page at its old address. One that was opened from a file has no site.
 const SITES=/^(https:\/\/achrysaetos\.github\.io|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?|null|file:\/\/)$/
 
 export default {
   async fetch(request,env){
     const url=new URL(request.url),code=url.pathname.match(ROOM)?.[1]
-    if(url.pathname==='/')return new Response('The rooms of mech-arena are open.\n')
     if(!code||!KEY.test(url.searchParams.get('key')))return new Response('Not found\n',{status:404})
     if(request.headers.get('Upgrade')!=='websocket')return new Response('This is a room, not a page\n',{status:426})
-    if(!SITES.test(request.headers.get('Origin')??''))return new Response('Not from here\n',{status:403})
+    const from=request.headers.get('Origin')??''
+    if(from!==url.origin&&!SITES.test(from))return new Response('Not from here\n',{status:403})
     return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request)
   }
 }

@@ -2,7 +2,7 @@
 
 <p align="center">You steer one of five giant walking mechs and fight the computer or a friend.<br>The game runs in your browser.</p>
 
-<p align="center"><b><a href="https://achrysaetos.github.io/mech-arena/">Play it now</a></b></p>
+<p align="center"><b><a href="https://mech-arena.calt26dev.workers.dev/">Play it now</a></b></p>
 
 <p align="center"><img src="render/game/storm.webp" width="100%" alt="Stiletto 05 and Broadside 12 trade tracer fire and rockets in the rain of the second round"></p>
 
@@ -16,7 +16,7 @@ Code in Three.js builds the mechs and the arena while the page loads, so the gam
 
 ## Play
 
-Open **[achrysaetos.github.io/mech-arena](https://achrysaetos.github.io/mech-arena/)** in Chrome or Edge 119, Firefox 121 or Safari 17.4, or anything newer. The whole game is one page of 11 MB.
+Open **[mech-arena.calt26dev.workers.dev](https://mech-arena.calt26dev.workers.dev/)** in Chrome or Edge 119, Firefox 121 or Safari 17.4, or anything newer. The whole game is one page of 11 MB.
 
 To play offline, open [docs/index.html](docs/index.html) on GitHub, press **Download raw file**, and open the file in your browser.
 
@@ -395,7 +395,7 @@ The whole `npm test` takes about three quarters of an hour, so start with the te
 | `npm run film` | Film Kestrel's twelve-second lap of the test hall as GIF and MP4. It needs FFmpeg |
 | `node tools/readme.mjs swap` | Film a clip for this page from the real game. `list` prints the ones that it can film. `node tools/readme/cut.mjs swap` then makes the file in [render/game](render/game/). Both need FFmpeg |
 
-Use only `npm run page` in your branch. `node tools/build.mjs` also writes `docs/index.html` and `Kestrel-07.glb`. `docs/index.html` is ten megabytes, so it is built once per release, as the last commit before the merge into `main`.
+Use only `npm run page` in your branch. `node tools/build.mjs` also writes `docs/index.html` and `Kestrel-07.glb`. `docs/index.html` is ten megabytes, so it is built once per release, as the last commit before the merge into `main`. [Put it online](server/README.md#put-it-online) says how the public page gets it.
 
 ## Where it comes from
 
